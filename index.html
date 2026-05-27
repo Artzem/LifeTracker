@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="LifeTracker — Your personal productivity OS" />
+    <title>LifeTracker</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+      html { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+      body { background: #020617; }
+
+      #splash {
+        position: fixed; inset: 0;
+        display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 20px;
+        background: #020617;
+        transition: opacity 0.3s ease;
+        z-index: 9999;
+      }
+      #splash.hidden { opacity: 0; pointer-events: none; }
+
+      .splash-logo {
+        width: 52px; height: 52px; border-radius: 16px;
+        background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 8px 32px rgba(139,92,246,0.4);
+      }
+      .splash-logo svg { width: 28px; height: 28px; }
+
+      .splash-name {
+        font-size: 18px; font-weight: 700; color: #f1f5f9;
+        letter-spacing: -0.02em;
+      }
+
+      .spinner {
+        width: 20px; height: 20px;
+        border: 2px solid #334155;
+        border-top-color: #8b5cf6;
+        border-radius: 50%;
+        animation: spin 0.7s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+  </head>
+  <body>
+    <!-- Visible immediately while JS bundles load -->
+    <div id="splash">
+      <div class="splash-logo">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M13 2L4.5 13.5H11L10 22L20.5 10H14L13 2Z" fill="white"/>
+        </svg>
+      </div>
+      <span class="splash-name">LifeTracker</span>
+      <div class="spinner"></div>
+    </div>
+
+    <div id="root"></div>
+
+    <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // Hide splash once React has mounted
+      document.addEventListener('DOMContentLoaded', function() {
+        var observer = new MutationObserver(function() {
+          var root = document.getElementById('root');
+          if (root && root.children.length > 0) {
+            var splash = document.getElementById('splash');
+            if (splash) {
+              splash.classList.add('hidden');
+              setTimeout(function() { splash.remove(); }, 300);
+            }
+            observer.disconnect();
+          }
+        });
+        observer.observe(document.getElementById('root'), { childList: true });
+      });
+    </script>
+  </body>
+</html>

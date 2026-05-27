@@ -1,0 +1,110 @@
+import { useState, useEffect, useCallback } from 'react'
+import { taskService } from '@/services/taskService'
+import { useAuth } from '@/context/AuthContext'
+import type { Task } from '@/types'
+import { isToday, isPast, parseISO, isValid } from 'date-fns'
+import { startOfWeek, endOfWeek, isWithinInterval } from 'date-fns'
+
+export const useTasks = () => {
+  const { user } = useAuth()
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    if (!user) return
+    try {
+      setLoading(true)
+      const data = await taskService.getAll(user.id)
+      setTasks(data)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load tasks')
+    } finally {
+      setLoading(false)
+    }
+  }, [user])
+
+  useEffect(() => { load() }, [load])
+
+  const createTask = async (task: Omit<Task, 'id' | 'created_at' | 'updated_at'>) => {
+    const newTask = await taskService.create({ ...task, position: tasks.length })
+    setTasks(prev => [...prev, newTask])
+    return newTask
+  }
+
+  const updateTask = async (id: string, updates: Partial<Task>) => {
+    const updated = await taskService.update(id, updates)
+    setTasks(prev => prev.map(t => t.id === id ? updated : t))
+    return updated
+  }
+
+  const deleteTask = async (id: string) => {
+    await taskService.delete(id)
+    setTasks(prev => prev.filter(t => t.id !== id))
+  }
+
+  const completeTask = async (id: string) => {
+    const updated = await taskService.complete(id)
+    setTasks(prev => prev.map(t => t.id === id ? updated : t))
+  }
+
+  const reorderTasks = async (reordered: Task[]) => {
+    setTasks(reordered)
+    await taskService.reorder(reordered.map((t, i) => ({ id: t.id, position: i })))
+  }
+
+  const todayTasks = tasks.filter(t => {
+    if (t.status === 'done') return false
+    if (!t.due_date) return false
+    const d = parseISO(t.due_date)
+    return isValid(d) && isToday(d)
+  })
+
+  const overdueTasks = tasks.filter(t => {
+    if (t.status === 'done') return false
+    if (!t.due_date) return false
+    const d = parseISO(t.due_date)
+    return isValid(d) && isPast(d) && !isToday(d)
+  })
+
+  const thisWeekTasks = tasks.filter(t => {
+    if (t.status === 'done') return false
+    if (!t.due_date) return false
+    const d = parseISO(t.due_date)
+    if (!isValid(d) || isToday(d) || isPast(d)) return false
+    return isWithinInterval(d, {
+      start: startOfWeek(new Date(), { weekStartsOn: 1 }),
+      end: endOfWeek(new Date(), { weekStartsOn: 1 }),
+    })
+  })
+
+  const backlogTasks = tasks.filter(t => {
+    if (t.status === 'done') return false
+    if (!t.due_date) return true
+    const d = parseISO(t.due_date)
+    if (!isValid(d)) return true
+    return !isToday(d) && !isPast(d) && !isWithinInterval(d, {
+      start: startOfWeek(new Date(), { weekStartsOn: 1 }),
+      end: endOfWeek(new Date(), { weekStartsOn: 1 }),
+    })
+  })
+
+  const completedTasks = tasks.filter(t => t.status === 'done')
+
+  return {
+    tasks,
+    loading,
+    error,
+    reload: load,
+    createTask,
+    updateTask,
+    deleteTask,
+    completeTask,
+    reorderTasks,
+    todayTasks,
+    overdueTasks,
+    thisWeekTasks,
+    backlogTasks,
+    completedTasks,
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(*)",
+      "Edit(*)",
+      "Write(*)",
+      "Read(*)",
+      "MultiEdit(*)",
+      "Glob(*)",
+      "Grep(*)",
+      "LS(*)",
+      "TodoWrite(*)",
+      "TodoRead(*)",
+      "WebFetch(*)",
+      "WebSearch(*)"
+    ],
+    "additionalDirectories": [
+      "/tmp",
+      "/Users/artsiombaranovich/.claude"
+    ]
+  }
+}

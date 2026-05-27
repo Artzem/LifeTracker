@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(*)",
+      "Edit(*)",
+      "Write(*)",
+      "Read(*)"
+    ],
+    "additionalDirectories": [
+      "/tmp",
+      "/Users/artsiombaranovich/.claude"
+    ]
+  }
+}
