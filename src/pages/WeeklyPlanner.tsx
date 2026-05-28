@@ -7,7 +7,7 @@ import {
 import { useTasks } from '@/hooks/useTasks'
 import { useHabits } from '@/hooks/useHabits'
 import { useAuth } from '@/context/AuthContext'
-import { ChevronLeft, ChevronRight, Plus, Check, X } from '@/components/ui/Icons'
+import { ChevronLeft, ChevronRight, Plus, Check, X, Copy, Trash2 } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
 import type { Task } from '@/types'
 
@@ -183,16 +183,93 @@ const HabitRow: React.FC<{
   </button>
 )
 
+// ── Template panel ───────────────────────────────────────────────────────────
+
+const TemplatePanel: React.FC<{
+  templates: Record<string, import('@/types').Task[]>
+  dayTasks: import('@/types').Task[]
+  dateKey: string
+  onSave: (name: string) => void
+  onApply: (name: string) => void
+  onDelete: (name: string) => void
+  onClose: () => void
+}> = ({ templates, dayTasks, dateKey, onSave, onApply, onDelete, onClose }) => {
+  const [saveName, setSaveName] = useState('')
+  const names = Object.keys(templates)
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.97, y: -4 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.97, y: -4 }}
+      className="absolute right-0 top-8 z-50 w-64 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-100 dark:border-slate-800 overflow-hidden"
+    >
+      <div className="p-3 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Templates</span>
+          <button onClick={onClose} className="text-slate-300 hover:text-slate-500"><X size={13} /></button>
+        </div>
+        {/* Save current day */}
+        {dayTasks.length > 0 && (
+          <form onSubmit={e => { e.preventDefault(); if (saveName.trim()) { onSave(saveName.trim()); setSaveName('') } }}
+            className="flex gap-1.5">
+            <input
+              value={saveName}
+              onChange={e => setSaveName(e.target.value)}
+              placeholder="Save day as template…"
+              className="flex-1 text-xs bg-slate-50 dark:bg-slate-800 rounded-lg px-2 py-1.5 outline-none text-slate-700 dark:text-slate-300 placeholder:text-slate-300 dark:placeholder:text-slate-600"
+            />
+            <button type="submit"
+              className="text-xs px-2 py-1 bg-violet-600 text-white rounded-lg hover:bg-violet-700 font-medium">
+              Save
+            </button>
+          </form>
+        )}
+      </div>
+
+      {names.length === 0 ? (
+        <p className="text-xs text-slate-400 p-3">No templates yet — add tasks to this day and save it.</p>
+      ) : (
+        <div className="py-1">
+          {names.map(name => (
+            <div key={name} className="flex items-center gap-2 px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 group">
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">{name}</p>
+                <p className="text-[10px] text-slate-400">{templates[name].length} tasks</p>
+              </div>
+              <button
+                onClick={() => { onApply(name); onClose() }}
+                className="flex items-center gap-1 text-[10px] text-violet-600 hover:text-violet-700 font-medium px-1.5 py-0.5 rounded hover:bg-violet-50 dark:hover:bg-violet-950/30"
+                title="Apply to this day"
+              >
+                <Copy size={11} /> Apply
+              </button>
+              <button
+                onClick={() => onDelete(name)}
+                className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-rose-400 transition-opacity"
+                title="Delete template"
+              >
+                <Trash2 size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </motion.div>
+  )
+}
+
 // ── Main ─────────────────────────────────────────────────────────────────────
 
 export const WeeklyPlanner: React.FC = () => {
   const { user } = useAuth()
-  const { tasks, loading: tasksLoading, createTask, completeTask, deleteTask } = useTasks()
+  const { tasks, loading: tasksLoading, createTask, completeTask, deleteTask, templates, saveTemplate, applyTemplate, deleteTemplate } = useTasks()
   const { habits, loading: habitsLoading, createHabit, toggleDate, isCompletedOnDate } = useHabits()
 
   const [selectedDate, setSelectedDate] = useState(new Date())
   const [weekStart, setWeekStart]       = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }))
   const [adding, setAdding]             = useState(false)
+  const [showTemplates, setShowTemplates] = useState(false)
 
   const days = useMemo(() =>
     Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
@@ -342,12 +419,35 @@ export const WeeklyPlanner: React.FC = () => {
               <h2 className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">
                 Schedule
               </h2>
-              <button
-                onClick={() => setAdding(v => !v)}
-                className="flex items-center gap-1 text-xs text-violet-600 dark:text-violet-400 hover:text-violet-700 font-medium transition-colors"
-              >
-                <Plus size={13} /> Add task
-              </button>
+              <div className="flex items-center gap-2 relative">
+                <div className="relative">
+                  <button
+                    onClick={() => setShowTemplates(v => !v)}
+                    className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 font-medium transition-colors"
+                  >
+                    <Copy size={12} /> Templates
+                  </button>
+                  <AnimatePresence>
+                    {showTemplates && (
+                      <TemplatePanel
+                        templates={templates}
+                        dayTasks={dayTasks}
+                        dateKey={dateKey}
+                        onSave={name => saveTemplate(name, dayTasks)}
+                        onApply={name => applyTemplate(name, dateKey)}
+                        onDelete={deleteTemplate}
+                        onClose={() => setShowTemplates(false)}
+                      />
+                    )}
+                  </AnimatePresence>
+                </div>
+                <button
+                  onClick={() => setAdding(v => !v)}
+                  className="flex items-center gap-1 text-xs text-violet-600 dark:text-violet-400 hover:text-violet-700 font-medium transition-colors"
+                >
+                  <Plus size={13} /> Add task
+                </button>
+              </div>
             </div>
 
             <AnimatePresence initial={false}>

@@ -91,6 +91,67 @@ export const useTasks = () => {
 
   const completedTasks = tasks.filter(t => t.status === 'done')
 
+  // Templates: tasks with recurrence_pattern starting with 'template:'
+  const templates = tasks.reduce<Record<string, Task[]>>((acc, t) => {
+    if (t.recurrence_pattern?.startsWith('template:')) {
+      const name = t.recurrence_pattern.slice('template:'.length)
+      acc[name] = [...(acc[name] ?? []), t]
+    }
+    return acc
+  }, {})
+
+  const saveTemplate = async (name: string, dayTasks: Task[]) => {
+    if (!user) return
+    // Delete existing template with same name first
+    const existing = tasks.filter(t => t.recurrence_pattern === `template:${name}`)
+    await Promise.all(existing.map(t => taskService.delete(t.id)))
+    // Create new template tasks
+    const created = await Promise.all(
+      dayTasks.map((t, i) => taskService.create({
+        user_id: user.id,
+        title: t.title,
+        description: t.description,
+        status: 'todo',
+        priority: t.priority,
+        due_date: null,
+        is_recurring: false,
+        recurrence_pattern: `template:${name}`,
+        position: i,
+        completed_at: null,
+      }))
+    )
+    setTasks(prev => [
+      ...prev.filter(t => t.recurrence_pattern !== `template:${name}`),
+      ...created,
+    ])
+  }
+
+  const applyTemplate = async (name: string, date: string) => {
+    if (!user) return
+    const templateTasks = tasks.filter(t => t.recurrence_pattern === `template:${name}`)
+    const created = await Promise.all(
+      templateTasks.map((t, i) => taskService.create({
+        user_id: user.id,
+        title: t.title,
+        description: t.description,
+        status: 'todo',
+        priority: t.priority,
+        due_date: date,
+        is_recurring: false,
+        recurrence_pattern: null,
+        position: i,
+        completed_at: null,
+      }))
+    )
+    setTasks(prev => [...prev, ...created])
+  }
+
+  const deleteTemplate = async (name: string) => {
+    const toDelete = tasks.filter(t => t.recurrence_pattern === `template:${name}`)
+    await Promise.all(toDelete.map(t => taskService.delete(t.id)))
+    setTasks(prev => prev.filter(t => t.recurrence_pattern !== `template:${name}`))
+  }
+
   return {
     tasks,
     loading,
@@ -106,5 +167,9 @@ export const useTasks = () => {
     thisWeekTasks,
     backlogTasks,
     completedTasks,
+    templates,
+    saveTemplate,
+    applyTemplate,
+    deleteTemplate,
   }
 }
