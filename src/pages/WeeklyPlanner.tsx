@@ -9,7 +9,12 @@ import { useHabits } from '@/hooks/useHabits'
 import { useAuth } from '@/context/AuthContext'
 import { ChevronLeft, ChevronRight, Plus, Check, X, Copy, Trash2, Pencil } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
+import { LeetCodeSessionCard } from '@/components/planner/LeetCodeSessionCard'
 import type { Task } from '@/types'
+
+function isLeetCodeTask(task: Task): boolean {
+  return task.recurrence_pattern === 'category:leetcode' || /leetcode/i.test(task.title)
+}
 
 // ── Time helpers ──────────────────────────────────────────────────────────────
 
@@ -132,20 +137,28 @@ const TaskRow: React.FC<{
   )
 }
 
+// ── Task categories ───────────────────────────────────────────────────────────
+
+const TASK_CATEGORIES = [
+  { value: '',         label: 'General' },
+  { value: 'leetcode', label: '🧑‍💻 LeetCode' },
+]
+
 // ── Quick add ─────────────────────────────────────────────────────────────────
 
 const QuickAddRow: React.FC<{
-  onAdd: (title: string, from: string, to: string) => void
+  onAdd: (title: string, from: string, to: string, category: string | null) => void
   onClose: () => void
 }> = ({ onAdd, onClose }) => {
-  const [title, setTitle] = useState('')
-  const [from, setFrom]   = useState('')
-  const [to, setTo]       = useState('')
+  const [title, setTitle]       = useState('')
+  const [from, setFrom]         = useState('')
+  const [to, setTo]             = useState('')
+  const [category, setCategory] = useState('')
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim()) return
-    onAdd(title.trim(), from, to)
-    setTitle(''); setFrom(''); setTo('')
+    onAdd(title.trim(), from, to, category || null)
+    setTitle(''); setFrom(''); setTo(''); setCategory('')
   }
   return (
     <motion.form initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
@@ -156,6 +169,12 @@ const QuickAddRow: React.FC<{
       <input autoFocus value={title} onChange={e => setTitle(e.target.value)}
         placeholder="Task name…" onKeyDown={e => e.key === 'Escape' && onClose()}
         className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-300 dark:placeholder:text-slate-600" />
+      <select value={category} onChange={e => setCategory(e.target.value)}
+        className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 dark:text-slate-400 border-0 cursor-pointer">
+        {TASK_CATEGORIES.map(c => (
+          <option key={c.value} value={c.value}>{c.label}</option>
+        ))}
+      </select>
       <input type="time" value={from} onChange={e => setFrom(e.target.value)}
         className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
       <span className="text-slate-300 text-xs">–</span>
@@ -277,14 +296,15 @@ export const WeeklyPlanner: React.FC = () => {
 
   const dailyHabits = habits.filter(h => h.frequency === 'daily')
 
-  const handleAddTask = async (title: string, from: string, to: string) => {
+  const handleAddTask = async (title: string, from: string, to: string, category: string | null = null) => {
     if (!user) return
     await createTask({
       user_id: user.id, title,
       description: buildDesc(from, to, '') || null,
       status: 'todo', priority: 'medium',
       due_date: dateKey, is_recurring: false,
-      recurrence_pattern: null, position: 0, completed_at: null,
+      recurrence_pattern: category ? `category:${category}` : null,
+      position: 0, completed_at: null,
     })
   }
 
@@ -417,7 +437,7 @@ export const WeeklyPlanner: React.FC = () => {
             <AnimatePresence initial={false}>
               {adding && (
                 <QuickAddRow
-                  onAdd={(title, from, to) => { handleAddTask(title, from, to); setAdding(false) }}
+                  onAdd={(title, from, to, category) => { handleAddTask(title, from, to, category); setAdding(false) }}
                   onClose={() => setAdding(false)}
                 />
               )}
@@ -433,15 +453,25 @@ export const WeeklyPlanner: React.FC = () => {
               </p>
             ) : (
               <AnimatePresence initial={false}>
-                {dayTasks.map(task => (
-                  <TaskRow
-                    key={task.id}
-                    task={task}
-                    onToggle={toggleTask}
-                    onDelete={deleteTask}
-                    onUpdate={handleUpdateTask}
-                  />
-                ))}
+                {dayTasks.map(task =>
+                  isLeetCodeTask(task) ? (
+                    <LeetCodeSessionCard
+                      key={task.id}
+                      task={task}
+                      onToggle={toggleTask}
+                      onDelete={deleteTask}
+                      date={selectedDate}
+                    />
+                  ) : (
+                    <TaskRow
+                      key={task.id}
+                      task={task}
+                      onToggle={toggleTask}
+                      onDelete={deleteTask}
+                      onUpdate={handleUpdateTask}
+                    />
+                  )
+                )}
               </AnimatePresence>
             )}
           </section>
