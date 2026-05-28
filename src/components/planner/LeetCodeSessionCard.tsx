@@ -141,7 +141,7 @@ const SessionContent: React.FC<{
           <SectionHeader
             icon={<RotateCw size={13} />}
             title="Review"
-            badge="20–30 min"
+            badge="30 min"
             badgeColor="bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400"
           />
           <div className="flex items-start justify-between gap-2">
@@ -168,7 +168,7 @@ const SessionContent: React.FC<{
         </div>
       ) : (
         <div className="rounded-xl border border-slate-200 dark:border-slate-700/50 bg-slate-50 dark:bg-slate-800/30 p-3">
-          <SectionHeader icon={<RotateCw size={13} />} title="Review" badge="20–30 min" badgeColor="bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400" />
+          <SectionHeader icon={<RotateCw size={13} />} title="Review" badge="30 min" badgeColor="bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400" />
           <p className="text-xs text-slate-400 italic">No problems due for review yet — they'll appear here based on your spaced repetition schedule.</p>
         </div>
       )}
@@ -178,7 +178,7 @@ const SessionContent: React.FC<{
         <SectionHeader
           icon={<Code size={13} />}
           title="New Problem"
-          badge={`~${session.newProblem.estimatedMinutes} min`}
+          badge="1 hour"
           badgeColor="bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400"
         />
         <div className="flex items-start justify-between gap-2">
@@ -214,7 +214,7 @@ const SessionContent: React.FC<{
         <SectionHeader
           icon={<Lightbulb size={13} />}
           title="Concept Preview"
-          badge="10–15 min"
+          badge="30 min"
           badgeColor="bg-sky-100 text-sky-600 dark:bg-sky-900/30 dark:text-sky-400"
         />
         <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -223,6 +223,11 @@ const SessionContent: React.FC<{
         <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2">
           {session.conceptPreview.description}
         </p>
+        <a href={session.conceptPreview.resourceUrl} target="_blank" rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 bg-sky-100 dark:bg-sky-900/30 hover:bg-sky-200 dark:hover:bg-sky-900/50 px-2.5 py-1 rounded-lg transition-colors mb-2">
+          <ExternalLink size={11} />
+          {session.conceptPreview.resourceLabel}
+        </a>
         <p className="text-[10px] text-sky-600 dark:text-sky-400 font-medium">
           {session.conceptPreview.tomorrowHint}
         </p>

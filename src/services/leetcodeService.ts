@@ -41,6 +41,8 @@ export interface ConceptPreview {
   title: string
   description: string
   tomorrowHint: string
+  resourceUrl: string
+  resourceLabel: string
 }
 
 export interface LCSession {
@@ -151,61 +153,85 @@ const CONCEPT_PREVIEWS: Record<string, ConceptPreview> = {
     title: 'Hash Map Internals & Collision Handling',
     description: 'Understand why hash maps are O(1) average and when worst-case O(n) happens. Visualize open addressing vs chaining.',
     tomorrowHint: 'Next: Two Pointers — no extra space, just smart index movement on sorted data',
+    resourceUrl: 'https://www.youtube.com/results?search_query=hash+map+data+structure+neetcode',
+    resourceLabel: 'YouTube: Hash Map Explained',
   },
   'Two Pointers': {
     title: 'Two Pointers Convergence Patterns',
     description: 'Watch how two pointers shrink the search space from O(n²) to O(n). Key insight: sorted data lets you make greedy pointer decisions.',
     tomorrowHint: 'Next: Sliding Window — a dynamic two-pointer window that grows and shrinks',
+    resourceUrl: 'https://www.youtube.com/results?search_query=two+pointers+technique+algorithm+neetcode',
+    resourceLabel: 'YouTube: Two Pointers Technique',
   },
   'Sliding Window': {
     title: 'Sliding Window: Expand vs Shrink Decision',
     description: 'The core question is always: when to expand right vs shrink left. Valid window conditions drive the logic.',
     tomorrowHint: 'Next: Stack — LIFO structure for "next greater element" and bracket matching',
+    resourceUrl: 'https://www.youtube.com/results?search_query=sliding+window+algorithm+technique+neetcode',
+    resourceLabel: 'YouTube: Sliding Window Pattern',
   },
   'Stack': {
     title: 'Monotonic Stack Visualization',
     description: 'Monotonic stacks find next/previous greater/smaller in O(n). Watch elements pop off as a newer, dominant element arrives.',
     tomorrowHint: 'Next: Binary Search — eliminate half the search space every single step',
+    resourceUrl: 'https://www.youtube.com/results?search_query=monotonic+stack+algorithm+explained',
+    resourceLabel: 'YouTube: Monotonic Stack',
   },
   'Binary Search': {
     title: 'Binary Search on Answer Space',
     description: 'Binary search is not just for sorted arrays — you can search any monotonic answer space. "Can we achieve X?" becomes your feasibility function.',
     tomorrowHint: 'Next: Linked List — pointer manipulation and fast/slow pointer tricks',
+    resourceUrl: 'https://www.youtube.com/results?search_query=binary+search+on+answer+space+explained',
+    resourceLabel: 'YouTube: Binary Search on Answer',
   },
   'Linked List': {
     title: 'Fast / Slow Pointer Patterns',
     description: "Floyd's cycle detection, finding the midpoint, detecting the cycle entry — all solvable with two pointers at different speeds.",
     tomorrowHint: 'Next: Trees — recursion maps naturally to tree structure',
+    resourceUrl: 'https://www.youtube.com/results?search_query=fast+slow+pointer+linked+list+floyd+cycle',
+    resourceLabel: 'YouTube: Fast & Slow Pointers',
   },
   'Trees': {
     title: 'DFS vs BFS: When to Use Which',
     description: 'DFS (recursion) for path problems, subtree comparisons, in/pre/post-order. BFS (queue) for level-by-level, shortest path in unweighted trees.',
     tomorrowHint: 'Next: Tries — trees where each edge is a character',
+    resourceUrl: 'https://www.youtube.com/results?search_query=dfs+vs+bfs+binary+tree+explained+neetcode',
+    resourceLabel: 'YouTube: DFS vs BFS on Trees',
   },
   'Tries': {
     title: 'Prefix Tree Structure & Applications',
     description: 'Tries enable O(m) string search, prefix queries, and autocomplete. Understand when a trie beats a hashset.',
     tomorrowHint: 'Next: Heap / Priority Queue — O(log n) max/min with partial ordering',
+    resourceUrl: 'https://www.youtube.com/results?search_query=trie+data+structure+explained+neetcode',
+    resourceLabel: 'YouTube: Trie Data Structure',
   },
   'Heap / Priority Queue': {
     title: 'Heap Operations & Top-K Patterns',
     description: 'Heaps maintain partial order in O(log n). Perfect for streaming k-largest, merge k-sorted, or scheduling problems.',
     tomorrowHint: 'Next: Backtracking — explore all possibilities, prune dead branches early',
+    resourceUrl: 'https://www.youtube.com/results?search_query=heap+priority+queue+data+structure+neetcode',
+    resourceLabel: 'YouTube: Heap / Priority Queue',
   },
   'Backtracking': {
     title: 'Backtracking Decision Tree Pruning',
     description: 'Visualize backtracking as a tree: choose → explore → unchoose. Pruning cuts branches before they become recursive dead ends.',
     tomorrowHint: 'Next: Graphs — adjacency lists, BFS/DFS, and connectivity',
+    resourceUrl: 'https://www.youtube.com/results?search_query=backtracking+algorithm+decision+tree+explained',
+    resourceLabel: 'YouTube: Backtracking Explained',
   },
   'Graphs': {
     title: 'Graph Traversal: BFS vs DFS',
     description: 'BFS finds shortest unweighted paths; DFS finds connected components and topological order. Both need a visited set.',
     tomorrowHint: 'Next: Advanced Graphs — Dijkstra, Bellman-Ford, Union-Find',
+    resourceUrl: 'https://www.youtube.com/results?search_query=graph+bfs+dfs+traversal+algorithm+neetcode',
+    resourceLabel: 'YouTube: Graph BFS & DFS',
   },
   '1-D Dynamic Programming': {
     title: 'Bottom-Up DP and State Machines',
     description: 'DP is about identifying overlapping subproblems. The recurrence relation IS the algorithm — figure that out first.',
     tomorrowHint: 'Next: 2-D DP — extend your recurrence across two dimensions',
+    resourceUrl: 'https://www.youtube.com/results?search_query=dynamic+programming+bottom+up+explained+neetcode',
+    resourceLabel: 'YouTube: Dynamic Programming',
   },
 }
 
@@ -214,6 +240,8 @@ function getTopicPreview(topic: string): ConceptPreview {
     title: `${topic} Core Patterns`,
     description: `Review the key algorithmic patterns and problem structures for ${topic}.`,
     tomorrowHint: 'Keep practicing — consistency beats intensity',
+    resourceUrl: `https://www.youtube.com/results?search_query=${encodeURIComponent(topic + ' algorithm neetcode')}`,
+    resourceLabel: `YouTube: ${topic}`,
   }
 }
 
