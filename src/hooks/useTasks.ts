@@ -48,6 +48,38 @@ export const useTasks = () => {
     setTasks(prev => prev.map(t => t.id === id ? updated : t))
   }
 
+  const toggleTask = async (id: string) => {
+    const task = tasks.find(t => t.id === id)
+    if (!task) return
+    const updated = task.status === 'done'
+      ? await taskService.update(id, { status: 'todo', completed_at: null })
+      : await taskService.complete(id)
+    setTasks(prev => prev.map(t => t.id === id ? updated : t))
+  }
+
+  const clearDay = async (date: string) => {
+    const toDelete = tasks.filter(t => t.due_date === date && !t.recurrence_pattern?.startsWith('template:'))
+    await Promise.all(toDelete.map(t => taskService.delete(t.id)))
+    setTasks(prev => prev.filter(t => !(t.due_date === date && !t.recurrence_pattern?.startsWith('template:'))))
+  }
+
+  const shiftSchedule = async (date: string, minutes: number) => {
+    const toShift = tasks.filter(t =>
+      t.due_date === date &&
+      !t.recurrence_pattern?.startsWith('template:') &&
+      t.description && /^\d{1,2}:\d{2}/.test(t.description)
+    )
+    const shifted = await Promise.all(toShift.map(t => {
+      const newDesc = t.description!.replace(/\b(\d{1,2}:\d{2})\b/g, match => {
+        const [h, m] = match.split(':').map(Number)
+        const total = Math.max(0, Math.min(23 * 60 + 59, h * 60 + m + minutes))
+        return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`
+      })
+      return taskService.update(t.id, { description: newDesc })
+    }))
+    setTasks(prev => prev.map(t => shifted.find(s => s.id === t.id) ?? t))
+  }
+
   const reorderTasks = async (reordered: Task[]) => {
     setTasks(reordered)
     await taskService.reorder(reordered.map((t, i) => ({ id: t.id, position: i })))
@@ -161,6 +193,9 @@ export const useTasks = () => {
     updateTask,
     deleteTask,
     completeTask,
+    toggleTask,
+    clearDay,
+    shiftSchedule,
     reorderTasks,
     todayTasks,
     overdueTasks,
