@@ -10,11 +10,10 @@ import { useAuth } from '@/context/AuthContext'
 import { getInitials } from '@/utils/helpers'
 
 const NAV_ITEMS = [
-  { path: '/',          label: 'Weekly',     icon: Calendar },
-  { path: '/dashboard', label: 'Dashboard',  icon: LayoutDashboard },
-  { path: '/habits',    label: 'Habits',     icon: Flame },
-  { path: '/goals',     label: 'Projects',   icon: Target },
-  { path: '/analytics', label: 'Analytics',  icon: BarChart2 },
+  { path: '/',          label: 'Weekly',    icon: Calendar },
+  { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { path: '/habits',    label: 'Habits',    icon: Flame },
+  { path: '/analytics', label: 'Analytics', icon: BarChart2 },
 ]
 
 const BOTTOM_ITEMS = [

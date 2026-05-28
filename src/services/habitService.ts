@@ -53,11 +53,10 @@ export const habitService = {
     if (error) throw error
   },
 
-  async logToday(habitId: string, userId: string): Promise<HabitLog> {
-    const today = todayISO()
+  async logDate(habitId: string, userId: string, date: string): Promise<HabitLog> {
     const { data, error } = await supabase
       .from('habit_logs')
-      .insert({ habit_id: habitId, user_id: userId, completed_date: today })
+      .insert({ habit_id: habitId, user_id: userId, completed_date: date })
       .select()
       .single()
     if (error) throw error
@@ -65,16 +64,23 @@ export const habitService = {
     return data
   },
 
-  async unlogToday(habitId: string, userId: string): Promise<void> {
-    const today = todayISO()
+  async unlogDate(habitId: string, userId: string, date: string): Promise<void> {
     const { error } = await supabase
       .from('habit_logs')
       .delete()
       .eq('habit_id', habitId)
       .eq('user_id', userId)
-      .eq('completed_date', today)
+      .eq('completed_date', date)
     if (error) throw error
     await habitService.recalculateStreak(habitId, userId)
+  },
+
+  async logToday(habitId: string, userId: string): Promise<HabitLog> {
+    return habitService.logDate(habitId, userId, todayISO())
+  },
+
+  async unlogToday(habitId: string, userId: string): Promise<void> {
+    return habitService.unlogDate(habitId, userId, todayISO())
   },
 
   async recalculateStreak(habitId: string, userId: string): Promise<void> {

@@ -76,6 +76,30 @@ export const useHabits = () => {
     await load()
   }
 
+  const toggleDate = async (habitId: string, date: string) => {
+    if (!user) return
+    const habit = habits.find(h => h.id === habitId)
+    if (!habit) return
+    const isCompleted = habit.logs?.some(l => l.completed_date === date)
+    if (isCompleted) {
+      await habitService.unlogDate(habitId, user.id, date)
+      setHabits(prev => prev.map(h =>
+        h.id === habitId ? { ...h, logs: h.logs?.filter(l => l.completed_date !== date) } : h
+      ))
+    } else {
+      const log = await habitService.logDate(habitId, user.id, date)
+      setHabits(prev => prev.map(h =>
+        h.id === habitId ? { ...h, logs: [...(h.logs ?? []), log] } : h
+      ))
+    }
+    await load()
+  }
+
+  const isCompletedOnDate = (habitId: string, date: string): boolean => {
+    const habit = habits.find(h => h.id === habitId)
+    return habit?.logs?.some(l => l.completed_date === date) ?? false
+  }
+
   const isCompletedToday = (habitId: string): boolean => {
     const habit = habits.find(h => h.id === habitId)
     if (!habit) return false
@@ -96,7 +120,9 @@ export const useHabits = () => {
     updateHabit,
     deleteHabit,
     toggleToday,
+    toggleDate,
     isCompletedToday,
+    isCompletedOnDate,
     consistencyScore,
   }
 }
