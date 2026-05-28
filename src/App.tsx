@@ -10,6 +10,7 @@ import { PageLoader } from '@/components/ui/Spinner'
 const Setup      = lazy(() => import('@/pages/Setup').then(m => ({ default: m.Setup })))
 const AppLayout  = lazy(() => import('@/layouts/AppLayout').then(m => ({ default: m.AppLayout })))
 const AuthLayout = lazy(() => import('@/layouts/AuthLayout').then(m => ({ default: m.AuthLayout })))
+const WeeklyPlanner = lazy(() => import('@/pages/WeeklyPlanner').then(m => ({ default: m.WeeklyPlanner })))
 const Dashboard  = lazy(() => import('@/pages/Dashboard').then(m => ({ default: m.Dashboard })))
 const Tasks      = lazy(() => import('@/pages/Tasks').then(m => ({ default: m.Tasks })))
 const Habits     = lazy(() => import('@/pages/Habits').then(m => ({ default: m.Habits })))
@@ -40,7 +41,8 @@ const AppRoutes: React.FC = () => (
       </Route>
 
       <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
-        <Route path="/"          element={<Dashboard />} />
+        <Route path="/"          element={<WeeklyPlanner />} />
+        <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/tasks"     element={<Tasks />} />
         <Route path="/habits"    element={<Habits />} />
         <Route path="/goals"     element={<Goals />} />

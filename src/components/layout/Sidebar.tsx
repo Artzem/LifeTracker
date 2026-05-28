@@ -2,19 +2,19 @@ import React, { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  LayoutDashboard, CheckSquare, Flame, Target, BarChart2,
-  Settings, LogOut, ChevronLeft, ChevronRight, Zap,
+  Calendar, CheckSquare, Flame, Target, BarChart2,
+  Settings, LogOut, ChevronLeft, ChevronRight, Zap, LayoutDashboard,
 } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
 import { useAuth } from '@/context/AuthContext'
 import { getInitials } from '@/utils/helpers'
 
 const NAV_ITEMS = [
-  { path: '/',          label: 'Dashboard',  icon: LayoutDashboard },
-  { path: '/tasks',     label: 'Tasks',       icon: CheckSquare },
-  { path: '/habits',    label: 'Habits',      icon: Flame },
-  { path: '/goals',     label: 'Goals',       icon: Target },
-  { path: '/analytics', label: 'Analytics',   icon: BarChart2 },
+  { path: '/',          label: 'Weekly',     icon: Calendar },
+  { path: '/dashboard', label: 'Dashboard',  icon: LayoutDashboard },
+  { path: '/habits',    label: 'Habits',     icon: Flame },
+  { path: '/goals',     label: 'Projects',   icon: Target },
+  { path: '/analytics', label: 'Analytics',  icon: BarChart2 },
 ]
 
 const BOTTOM_ITEMS = [
