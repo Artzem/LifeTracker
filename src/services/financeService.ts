@@ -29,23 +29,17 @@ export interface FinanceData {
 // ── Categories ────────────────────────────────────────────────────────────────
 
 export const INCOME_CATEGORIES = [
-  { value: 'Salary',      emoji: '💼' },
-  { value: 'Freelance',   emoji: '💻' },
-  { value: 'Investment',  emoji: '📈' },
-  { value: 'Gift',        emoji: '🎁' },
-  { value: 'Other',       emoji: '💸' },
+  { value: 'Earn',   emoji: '💰' },
+  { value: 'Work',   emoji: '💼' },
+  { value: 'Other',  emoji: '💸' },
 ]
 
 export const EXPENSE_CATEGORIES = [
-  { value: 'Food & Dining',  emoji: '🍔' },
-  { value: 'Transport',      emoji: '🚗' },
-  { value: 'Housing',        emoji: '🏠' },
-  { value: 'Entertainment',  emoji: '🎬' },
-  { value: 'Shopping',       emoji: '🛍️' },
-  { value: 'Health',         emoji: '🏥' },
-  { value: 'Education',      emoji: '📚' },
-  { value: 'Utilities',      emoji: '⚡' },
-  { value: 'Other',          emoji: '💳' },
+  { value: 'Food',          emoji: '🍔' },
+  { value: 'Subscriptions', emoji: '🔔' },
+  { value: 'Car',           emoji: '🚗' },
+  { value: 'Clothes/Care',  emoji: '👕' },
+  { value: 'ETC',           emoji: '📦' },
 ]
 
 export const GOAL_COLORS = [
