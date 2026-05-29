@@ -1,0 +1,238 @@
+import React, { useState, useMemo } from 'react'
+import { format, startOfMonth, endOfMonth, parseISO } from 'date-fns'
+import { motion, AnimatePresence } from 'framer-motion'
+import { useFinance } from '@/hooks/useFinance'
+import {
+  INCOME_CATEGORIES, EXPENSE_CATEGORIES, categoryEmoji, fmt, monthKey,
+  type Transaction, type TransactionType,
+} from '@/services/financeService'
+import { Plus, X, ChevronLeft, ChevronRight, Trash2 } from '@/components/ui/Icons'
+import { cn } from '@/utils/helpers'
+
+// ── Add form ──────────────────────────────────────────────────────────────────
+
+const AddForm: React.FC<{
+  onAdd: (tx: Omit<Transaction, 'id'>) => void
+  onClose: () => void
+}> = ({ onAdd, onClose }) => {
+  const today = format(new Date(), 'yyyy-MM-dd')
+  const [type, setType]         = useState<TransactionType>('expense')
+  const [amount, setAmount]     = useState('')
+  const [category, setCategory] = useState(EXPENSE_CATEGORIES[0].value)
+  const [date, setDate]         = useState(today)
+  const [note, setNote]         = useState('')
+
+  const cats = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
+
+  const handleTypeSwitch = (t: TransactionType) => {
+    setType(t)
+    setCategory(t === 'income' ? INCOME_CATEGORIES[0].value : EXPENSE_CATEGORIES[0].value)
+  }
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const num = parseFloat(amount)
+    if (!num || num <= 0) return
+    onAdd({ type, amount: num, category, date, note: note.trim() })
+    setAmount(''); setNote('')
+  }
+
+  return (
+    <motion.form
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -6 }}
+      onSubmit={submit}
+      className="bg-white dark:bg-slate-900 rounded-2xl border border-violet-200 dark:border-violet-800/50 p-5 space-y-4"
+    >
+      {/* Income / Expense toggle */}
+      <div className="flex gap-2">
+        <button type="button" onClick={() => handleTypeSwitch('income')}
+          className={cn(
+            'flex-1 py-2 rounded-xl text-sm font-semibold transition-all',
+            type === 'income'
+              ? 'bg-emerald-500 text-white shadow-sm'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+          )}>
+          + Income
+        </button>
+        <button type="button" onClick={() => handleTypeSwitch('expense')}
+          className={cn(
+            'flex-1 py-2 rounded-xl text-sm font-semibold transition-all',
+            type === 'expense'
+              ? 'bg-rose-500 text-white shadow-sm'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+          )}>
+          − Expense
+        </button>
+      </div>
+
+      {/* Amount + date row */}
+      <div className="flex gap-3">
+        <div className="relative flex-1">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-sm">$</span>
+          <input
+            autoFocus
+            type="number" step="0.01" min="0" placeholder="0.00"
+            value={amount} onChange={e => setAmount(e.target.value)}
+            className="w-full pl-7 pr-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400 dark:focus:border-violet-600"
+          />
+        </div>
+        <input
+          type="date" value={date} onChange={e => setDate(e.target.value)}
+          className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400"
+        />
+      </div>
+
+      {/* Category + Note row */}
+      <div className="flex gap-3">
+        <select value={category} onChange={e => setCategory(e.target.value)}
+          className="flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400 cursor-pointer">
+          {cats.map(c => (
+            <option key={c.value} value={c.value}>{c.emoji} {c.value}</option>
+          ))}
+        </select>
+        <input
+          type="text" placeholder="Note (optional)"
+          value={note} onChange={e => setNote(e.target.value)}
+          className="flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400 placeholder:text-slate-300 dark:placeholder:text-slate-600"
+        />
+      </div>
+
+      <div className="flex gap-2">
+        <button type="submit"
+          className="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold transition-colors">
+          Add Transaction
+        </button>
+        <button type="button" onClick={onClose}
+          className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm transition-colors">
+          Cancel
+        </button>
+      </div>
+    </motion.form>
+  )
+}
+
+// ── Transaction row ───────────────────────────────────────────────────────────
+
+const TxRow: React.FC<{ tx: Transaction; onDelete: (id: string) => void }> = ({ tx, onDelete }) => (
+  <motion.div
+    layout initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }}
+    className="group flex items-center gap-3 py-3 border-b border-slate-100 dark:border-slate-800/60 last:border-0"
+  >
+    <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-lg flex-shrink-0">
+      {categoryEmoji(tx.type, tx.category)}
+    </div>
+    <div className="flex-1 min-w-0">
+      <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
+        {tx.note || tx.category}
+      </p>
+      <p className="text-[11px] text-slate-400">{tx.category} · {format(parseISO(tx.date), 'MMM d, yyyy')}</p>
+    </div>
+    <span className={cn(
+      'text-sm font-bold tabular-nums',
+      tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400'
+    )}>
+      {tx.type === 'income' ? '+' : '−'}{fmt(tx.amount)}
+    </span>
+    <button onClick={() => onDelete(tx.id)}
+      className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-lg text-slate-300 hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30">
+      <Trash2 size={13} />
+    </button>
+  </motion.div>
+)
+
+// ── Main ──────────────────────────────────────────────────────────────────────
+
+export const Transactions: React.FC = () => {
+  const { transactions, addTransaction, deleteTransaction } = useFinance()
+  const [adding, setAdding] = useState(false)
+  const [filterType, setFilterType] = useState<'all' | TransactionType>('all')
+
+  const [viewDate, setViewDate] = useState(new Date())
+  const currentMonth = monthKey(format(viewDate, 'yyyy-MM-dd'))
+
+  const prevMonth = () => setViewDate(d => new Date(d.getFullYear(), d.getMonth() - 1, 1))
+  const nextMonth = () => setViewDate(d => new Date(d.getFullYear(), d.getMonth() + 1, 1))
+
+  const filtered = useMemo(() => {
+    return transactions
+      .filter(t => monthKey(t.date) === currentMonth)
+      .filter(t => filterType === 'all' || t.type === filterType)
+      .sort((a, b) => b.date.localeCompare(a.date))
+  }, [transactions, currentMonth, filterType])
+
+  const monthIncome  = filtered.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+  const monthExpense = filtered.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
+
+  return (
+    <div className="max-w-3xl mx-auto px-6 py-8 space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Transactions</h1>
+          <p className="text-sm text-slate-400 mt-0.5">
+            {fmt(monthIncome)} in · {fmt(monthExpense)} out
+          </p>
+        </div>
+        <button onClick={() => setAdding(v => !v)}
+          className="flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white transition-colors">
+          <Plus size={15} /> Add
+        </button>
+      </div>
+
+      {/* Add form */}
+      <AnimatePresence initial={false}>
+        {adding && (
+          <AddForm
+            onAdd={tx => { addTransaction(tx); setAdding(false) }}
+            onClose={() => setAdding(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Month nav + type filter */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <button onClick={prevMonth} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
+            <ChevronLeft size={16} />
+          </button>
+          <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 w-32 text-center">
+            {format(viewDate, 'MMMM yyyy')}
+          </span>
+          <button onClick={nextMonth} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
+            <ChevronRight size={16} />
+          </button>
+        </div>
+        <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
+          {(['all', 'income', 'expense'] as const).map(f => (
+            <button key={f} onClick={() => setFilterType(f)}
+              className={cn(
+                'px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-all',
+                filterType === f
+                  ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+              )}>
+              {f}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Transaction list */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 px-5 py-2">
+        {filtered.length === 0 ? (
+          <p className="text-sm text-slate-300 dark:text-slate-600 py-8 text-center">
+            No transactions for {format(viewDate, 'MMMM')} — click <strong>Add</strong> to get started.
+          </p>
+        ) : (
+          <AnimatePresence initial={false}>
+            {filtered.map(tx => (
+              <TxRow key={tx.id} tx={tx} onDelete={deleteTransaction} />
+            ))}
+          </AnimatePresence>
+        )}
+      </div>
+    </div>
+  )
+}

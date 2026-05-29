@@ -19,6 +19,9 @@ const Analytics  = lazy(() => import('@/pages/Analytics').then(m => ({ default: 
 const Settings   = lazy(() => import('@/pages/Settings').then(m => ({ default: m.Settings })))
 const Login      = lazy(() => import('@/pages/auth/Login').then(m => ({ default: m.Login })))
 const Register   = lazy(() => import('@/pages/auth/Register').then(m => ({ default: m.Register })))
+const FinanceOverview = lazy(() => import('@/pages/finance/FinanceOverview').then(m => ({ default: m.FinanceOverview })))
+const Transactions    = lazy(() => import('@/pages/finance/Transactions').then(m => ({ default: m.Transactions })))
+const FinanceGoals    = lazy(() => import('@/pages/finance/FinanceGoals').then(m => ({ default: m.FinanceGoals })))
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth()
@@ -48,6 +51,9 @@ const AppRoutes: React.FC = () => (
         <Route path="/goals"     element={<Goals />} />
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/settings"  element={<Settings />} />
+        <Route path="/finance"              element={<FinanceOverview />} />
+        <Route path="/finance/transactions" element={<Transactions />} />
+        <Route path="/finance/goals"        element={<FinanceGoals />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
