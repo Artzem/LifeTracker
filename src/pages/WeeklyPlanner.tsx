@@ -29,6 +29,10 @@ function isDataCampTask(task: Task): boolean {
   return task.recurrence_pattern === 'category:datacamp' || /datacamp/i.test(task.title)
 }
 
+function isSpiritualTask(task: Task): boolean {
+  return task.recurrence_pattern === 'category:spiritual'
+}
+
 // ── Time helpers ──────────────────────────────────────────────────────────────
 
 function to12(t: string): string {
@@ -179,10 +183,11 @@ const TaskRow: React.FC<{
 // ── Task categories ───────────────────────────────────────────────────────────
 
 const TASK_CATEGORIES = [
-  { value: '',          label: 'General' },
-  { value: 'leetcode',  label: '🧑‍💻 LeetCode' },
-  { value: 'react',     label: '⚛️ React' },
-  { value: 'datacamp',  label: '📊 DataCamp' },
+  { value: '',           label: 'General' },
+  { value: 'leetcode',   label: '🧑‍💻 LeetCode' },
+  { value: 'react',      label: '⚛️ React' },
+  { value: 'datacamp',   label: '📊 DataCamp' },
+  { value: 'spiritual',  label: '✝️ Bible & Pray' },
 ]
 
 // ── Quick add ─────────────────────────────────────────────────────────────────
@@ -382,7 +387,21 @@ export const WeeklyPlanner: React.FC = () => {
   const getAutoTitle = (category: string): string | null => {
     if (category === 'react' && user) return getCurrentReactTopicTitle(user.id)
     if (category === 'datacamp' && user) return getCurrentDCTitle(user.id)
+    if (category === 'spiritual') return 'Bible & Pray'
     return null
+  }
+
+  const handleSpiritualToggle = async (taskId: string) => {
+    const task = tasks.find(t => t.id === taskId)
+    if (!task) return
+    const spiritualHabit = habits.find(h => /spiritual/i.test(h.name))
+    const taskBecomingDone = task.status !== 'done'
+    await toggleTask(taskId)
+    if (spiritualHabit) {
+      const habitDone = isCompletedOnDate(spiritualHabit.id, dateKey)
+      if (taskBecomingDone && !habitDone) await toggleDate(spiritualHabit.id, dateKey)
+      if (!taskBecomingDone && habitDone) await toggleDate(spiritualHabit.id, dateKey)
+    }
   }
 
   const handleDragEnd = (result: DropResult) => {
@@ -578,9 +597,13 @@ export const WeeklyPlanner: React.FC = () => {
                                   ) : isDataCampTask(task) ? (
                                     <DataCampCard task={task} onToggle={toggleTask} onDelete={deleteTask} date={selectedDate} />
                                   ) : (
-                                    <TaskRow task={task} onToggle={toggleTask} onDelete={deleteTask}
+                                    <TaskRow
+                                      task={task}
+                                      onToggle={isSpiritualTask(task) ? handleSpiritualToggle : toggleTask}
+                                      onDelete={deleteTask}
                                       onUpdate={(id, title, from, to, category) => handleUpdateTask(id, title, from, to, category)}
-                                      getAutoTitle={getAutoTitle} />
+                                      getAutoTitle={getAutoTitle}
+                                    />
                                   )}
                                 </div>
                               </div>
