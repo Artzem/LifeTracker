@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-pangea/dnd'
 import {
   format, addDays, subDays, startOfWeek, isToday,
   parseISO, isValid, isSameDay,
@@ -7,7 +8,7 @@ import {
 import { useTasks } from '@/hooks/useTasks'
 import { useHabits } from '@/hooks/useHabits'
 import { useAuth } from '@/context/AuthContext'
-import { ChevronLeft, ChevronRight, Plus, Check, X, Copy, Trash2, Pencil } from '@/components/ui/Icons'
+import { ChevronLeft, ChevronRight, Plus, Check, X, Copy, Trash2, Pencil, GripVertical } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
 import { LeetCodeSessionCard } from '@/components/planner/LeetCodeSessionCard'
 import { ReactSessionCard } from '@/components/planner/ReactSessionCard'
@@ -284,7 +285,7 @@ export const WeeklyPlanner: React.FC = () => {
   const {
     tasks, loading: tasksLoading,
     createTask, updateTask, deleteTask, toggleTask, clearDay, shiftSchedule,
-    templates, saveTemplate, applyTemplate, deleteTemplate,
+    reorderTasks, templates, saveTemplate, applyTemplate, deleteTemplate,
   } = useTasks()
   const { habits, loading: habitsLoading, createHabit, toggleDate, isCompletedOnDate } = useHabits()
 
@@ -293,6 +294,8 @@ export const WeeklyPlanner: React.FC = () => {
   const [adding, setAdding]             = useState(false)
   const [showTemplates, setShowTemplates] = useState(false)
   const [shifting, setShifting]           = useState(false)
+  const [insertingAfter, setInsertingAfter] = useState<number | null>(null)
+  const [dragging, setDragging]             = useState(false)
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart])
 
@@ -315,7 +318,10 @@ export const WeeklyPlanner: React.FC = () => {
         const d = parseISO(t.due_date)
         return isValid(d) && isSameDay(d, selectedDate)
       })
-      .sort((a, b) => parseTime(a.description).sortKey.localeCompare(parseTime(b.description).sortKey)),
+      .sort((a, b) => {
+        if (a.position !== b.position) return a.position - b.position
+        return parseTime(a.description).sortKey.localeCompare(parseTime(b.description).sortKey)
+      }),
     [tasks, selectedDate]
   )
 
@@ -323,14 +329,40 @@ export const WeeklyPlanner: React.FC = () => {
 
   const handleAddTask = async (title: string, from: string, to: string, category: string | null = null) => {
     if (!user) return
+    const maxPos = dayTasks.length > 0 ? Math.max(...dayTasks.map(t => t.position)) + 1 : 0
     await createTask({
       user_id: user.id, title,
       description: buildDesc(from, to, '') || null,
       status: 'todo', priority: 'medium',
       due_date: dateKey, is_recurring: false,
       recurrence_pattern: category ? `category:${category}` : null,
-      position: 0, completed_at: null,
+      position: maxPos, completed_at: null,
     })
+  }
+
+  const handleInsertAt = async (afterIndex: number, title: string, from: string, to: string, category: string | null) => {
+    if (!user) return
+    const prev = dayTasks[afterIndex]
+    const next = dayTasks[afterIndex + 1]
+    const pos  = next ? (prev.position + next.position) / 2 : prev.position + 1
+    await createTask({
+      user_id: user.id, title,
+      description: buildDesc(from, to, '') || null,
+      status: 'todo', priority: 'medium',
+      due_date: dateKey, is_recurring: false,
+      recurrence_pattern: category ? `category:${category}` : null,
+      position: pos, completed_at: null,
+    })
+    setInsertingAfter(null)
+  }
+
+  const handleDragEnd = (result: DropResult) => {
+    setDragging(false)
+    if (!result.destination || result.destination.index === result.source.index) return
+    const reordered = [...dayTasks]
+    const [moved] = reordered.splice(result.source.index, 1)
+    reordered.splice(result.destination.index, 0, moved)
+    reorderTasks(reordered)
   }
 
   const handleUpdateTask = async (id: string, title: string, from: string, to: string, category: string | null) => {
@@ -481,35 +513,76 @@ export const WeeklyPlanner: React.FC = () => {
                 No tasks — click <strong>Add</strong> to schedule something.
               </p>
             ) : (
-              <AnimatePresence initial={false}>
-                {dayTasks.map(task =>
-                  isLeetCodeTask(task) ? (
-                    <LeetCodeSessionCard
-                      key={task.id}
-                      task={task}
-                      onToggle={toggleTask}
-                      onDelete={deleteTask}
-                      date={selectedDate}
-                    />
-                  ) : isReactTask(task) ? (
-                    <ReactSessionCard
-                      key={task.id}
-                      task={task}
-                      onToggle={toggleTask}
-                      onDelete={deleteTask}
-                      date={selectedDate}
-                    />
-                  ) : (
-                    <TaskRow
-                      key={task.id}
-                      task={task}
-                      onToggle={toggleTask}
-                      onDelete={deleteTask}
-                      onUpdate={(id, title, from, to, category) => handleUpdateTask(id, title, from, to, category)}
-                    />
-                  )
-                )}
-              </AnimatePresence>
+              <DragDropContext
+                onDragStart={() => { setDragging(true); setInsertingAfter(null) }}
+                onDragEnd={handleDragEnd}
+              >
+                <Droppable droppableId="day-tasks">
+                  {(droppableProvided) => (
+                    <div ref={droppableProvided.innerRef} {...droppableProvided.droppableProps}>
+                      {dayTasks.map((task, index) => (
+                        <React.Fragment key={task.id}>
+                          <Draggable draggableId={task.id} index={index}>
+                            {(dragProvided, snapshot) => (
+                              <div
+                                ref={dragProvided.innerRef}
+                                {...dragProvided.draggableProps}
+                                className={cn(
+                                  'group/drag flex items-stretch',
+                                  snapshot.isDragging && 'shadow-lg rounded-xl bg-white dark:bg-slate-900 opacity-95'
+                                )}
+                              >
+                                {/* Drag grip */}
+                                <div
+                                  {...dragProvided.dragHandleProps}
+                                  className="flex items-center justify-center w-4 flex-shrink-0 opacity-0 group-hover/drag:opacity-100 cursor-grab active:cursor-grabbing text-slate-200 dark:text-slate-700 hover:text-slate-400 dark:hover:text-slate-500 transition-opacity"
+                                >
+                                  <GripVertical size={13} />
+                                </div>
+                                {/* Task content */}
+                                <div className="flex-1 min-w-0">
+                                  {isLeetCodeTask(task) ? (
+                                    <LeetCodeSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} date={selectedDate} />
+                                  ) : isReactTask(task) ? (
+                                    <ReactSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} date={selectedDate} />
+                                  ) : (
+                                    <TaskRow task={task} onToggle={toggleTask} onDelete={deleteTask}
+                                      onUpdate={(id, title, from, to, category) => handleUpdateTask(id, title, from, to, category)} />
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </Draggable>
+
+                          {/* Insert gap between tasks */}
+                          {!dragging && (
+                            insertingAfter === index ? (
+                              <QuickAddRow
+                                onAdd={(title, from, to, category) => handleInsertAt(index, title, from, to, category)}
+                                onClose={() => setInsertingAfter(null)}
+                              />
+                            ) : (
+                              <div
+                                className="group/gap h-3 flex items-center cursor-pointer relative pl-4"
+                                onClick={() => setInsertingAfter(index)}
+                              >
+                                <div className="w-full h-px bg-transparent group-hover/gap:bg-violet-200 dark:group-hover/gap:bg-violet-800/40 transition-colors" />
+                                <div className="absolute left-4 flex items-center gap-1 opacity-0 group-hover/gap:opacity-100 transition-opacity">
+                                  <div className="w-3 h-3 rounded-full bg-violet-500 flex items-center justify-center">
+                                    <Plus size={8} className="text-white" />
+                                  </div>
+                                  <span className="text-[10px] text-violet-500 font-medium">insert here</span>
+                                </div>
+                              </div>
+                            )
+                          )}
+                        </React.Fragment>
+                      ))}
+                      {droppableProvided.placeholder}
+                    </div>
+                  )}
+                </Droppable>
+              </DragDropContext>
             )}
           </section>
 

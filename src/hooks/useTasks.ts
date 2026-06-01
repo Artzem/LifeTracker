@@ -27,7 +27,7 @@ export const useTasks = () => {
   useEffect(() => { load() }, [load])
 
   const createTask = async (task: Omit<Task, 'id' | 'created_at' | 'updated_at'>) => {
-    const newTask = await taskService.create({ ...task, position: tasks.length })
+    const newTask = await taskService.create(task)
     setTasks(prev => [...prev, newTask])
     return newTask
   }
