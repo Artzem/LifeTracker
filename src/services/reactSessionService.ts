@@ -281,16 +281,6 @@ export const REACT_CURRICULUM: ReactTopic[] = [
   },
   // ── React (Bro Code) ─────────────────────────────────────────────────────────
   {
-    id: 'css-styles',
-    title: 'CSS styles',
-    type: 'concept',
-    description: 'Three ways to style in React: inline styles (object syntax), CSS modules, and className with external stylesheets.',
-    exercise: 'Style a component 3 different ways: inline object, imported CSS file, and a conditional className.',
-    resourceUrl: 'https://www.youtube.com/results?search_query=react+css+styles+bro+code',
-    resourceLabel: 'YouTube: CSS styles',
-    estimatedMinutes: 40,
-  },
-  {
     id: 'props',
     title: 'props',
     type: 'concept',
