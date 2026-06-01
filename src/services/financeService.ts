@@ -24,6 +24,10 @@ export interface FinanceGoal {
 export interface FinanceData {
   transactions: Transaction[]
   goals: FinanceGoal[]
+  startingBalance: number
+  startingBalanceDate: string | null
+  monthlyIncome: number
+  budgets: Record<string, number>  // category → monthly limit
 }
 
 // ── Categories ────────────────────────────────────────────────────────────────
@@ -52,18 +56,44 @@ export function categoryEmoji(type: TransactionType, category: string): string {
   return list.find(c => c.value === category)?.emoji ?? (type === 'income' ? '💸' : '💳')
 }
 
+// ── Budget generation (50/30/20 adapted) ─────────────────────────────────────
+
+export function generateBudgets(monthlyIncome: number): Record<string, number> {
+  return {
+    'Food':          Math.round(monthlyIncome * 0.15),
+    'Subscriptions': Math.round(monthlyIncome * 0.05),
+    'Car':           Math.round(monthlyIncome * 0.12),
+    'Clothes/Care':  Math.round(monthlyIncome * 0.07),
+    'ETC':           Math.round(monthlyIncome * 0.08),
+  }
+}
+
 // ── Storage ───────────────────────────────────────────────────────────────────
 
 function storageKey(userId: string): string {
   return `finance_${userId}`
 }
 
+const EMPTY: FinanceData = {
+  transactions: [], goals: [],
+  startingBalance: 0, startingBalanceDate: null,
+  monthlyIncome: 0, budgets: {},
+}
+
 export function loadFinanceData(userId: string): FinanceData {
   try {
     const raw = localStorage.getItem(storageKey(userId))
-    return raw ? JSON.parse(raw) : { transactions: [], goals: [] }
+    const p = raw ? JSON.parse(raw) : {}
+    return {
+      transactions:        p.transactions        ?? [],
+      goals:               p.goals               ?? [],
+      startingBalance:     p.startingBalance     ?? 0,
+      startingBalanceDate: p.startingBalanceDate ?? null,
+      monthlyIncome:       p.monthlyIncome       ?? 0,
+      budgets:             p.budgets             ?? {},
+    }
   } catch {
-    return { transactions: [], goals: [] }
+    return { ...EMPTY }
   }
 }
 
@@ -77,10 +107,7 @@ function uid(): string {
 
 // ── Transactions ──────────────────────────────────────────────────────────────
 
-export function addTransaction(
-  data: FinanceData,
-  tx: Omit<Transaction, 'id'>,
-): FinanceData {
+export function addTransaction(data: FinanceData, tx: Omit<Transaction, 'id'>): FinanceData {
   return { ...data, transactions: [{ ...tx, id: uid() }, ...data.transactions] }
 }
 
@@ -89,10 +116,7 @@ export function deleteTransaction(data: FinanceData, id: string): FinanceData {
 }
 
 export function editTransaction(data: FinanceData, id: string, patch: Partial<Omit<Transaction, 'id'>>): FinanceData {
-  return {
-    ...data,
-    transactions: data.transactions.map(t => t.id === id ? { ...t, ...patch } : t),
-  }
+  return { ...data, transactions: data.transactions.map(t => t.id === id ? { ...t, ...patch } : t) }
 }
 
 // ── Goals ─────────────────────────────────────────────────────────────────────
@@ -109,10 +133,26 @@ export function deleteGoal(data: FinanceData, id: string): FinanceData {
   return { ...data, goals: data.goals.filter(g => g.id !== id) }
 }
 
-// ── Aggregation helpers ───────────────────────────────────────────────────────
+// ── Setup ─────────────────────────────────────────────────────────────────────
+
+export function setStartingBalance(data: FinanceData, amount: number, date: string): FinanceData {
+  return { ...data, startingBalance: amount, startingBalanceDate: date }
+}
+
+export function setMonthlyIncome(data: FinanceData, income: number): FinanceData {
+  return { ...data, monthlyIncome: income, budgets: generateBudgets(income) }
+}
+
+// ── Aggregation ───────────────────────────────────────────────────────────────
 
 export function monthKey(date: string): string {
-  return date.slice(0, 7) // "yyyy-MM"
+  return date.slice(0, 7)
+}
+
+export function currentBalance(data: FinanceData): number {
+  const income  = data.transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
+  const expense = data.transactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
+  return data.startingBalance + income - expense
 }
 
 export function monthlyTotals(transactions: Transaction[], month: string) {
@@ -132,9 +172,7 @@ export function spendingByCategory(transactions: Transaction[], month: string) {
   const expenses = transactions.filter(t => t.type === 'expense' && monthKey(t.date) === month)
   const map: Record<string, number> = {}
   expenses.forEach(t => { map[t.category] = (map[t.category] ?? 0) + t.amount })
-  return Object.entries(map)
-    .sort((a, b) => b[1] - a[1])
-    .map(([category, amount]) => ({ category, amount }))
+  return Object.entries(map).sort((a, b) => b[1] - a[1]).map(([category, amount]) => ({ category, amount }))
 }
 
 export function last6MonthsData(transactions: Transaction[]) {
@@ -153,4 +191,8 @@ export function last6MonthsData(transactions: Transaction[]) {
 
 export function fmt(amount: number): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(amount)
+}
+
+export function fmtDecimal(amount: number): string {
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)
 }
