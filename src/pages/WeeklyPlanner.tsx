@@ -12,6 +12,7 @@ import { ChevronLeft, ChevronRight, Plus, Check, X, Copy, Trash2, Pencil, GripVe
 import { cn } from '@/utils/helpers'
 import { LeetCodeSessionCard } from '@/components/planner/LeetCodeSessionCard'
 import { ReactSessionCard } from '@/components/planner/ReactSessionCard'
+import { getCurrentReactTopicTitle } from '@/services/reactSessionService'
 import type { Task } from '@/types'
 
 function isLeetCodeTask(task: Task): boolean {
@@ -83,7 +84,8 @@ const TaskRow: React.FC<{
   onToggle: (id: string) => void
   onDelete: (id: string) => void
   onUpdate: (id: string, title: string, from: string, to: string, category: string | null) => void
-}> = ({ task, onToggle, onDelete, onUpdate }) => {
+  getAutoTitle?: (category: string) => string | null
+}> = ({ task, onToggle, onDelete, onUpdate, getAutoTitle }) => {
   const [editing, setEditing]   = useState(false)
   const { display, notes, rawFrom, rawTo } = parseTime(task.description)
   const [title, setTitle]       = useState(task.title)
@@ -100,6 +102,12 @@ const TaskRow: React.FC<{
     setEditing(true)
   }
 
+  const handleCategoryChange = (cat: string) => {
+    setCategory(cat)
+    const auto = cat ? getAutoTitle?.(cat) : null
+    if (auto) setTitle(auto)
+  }
+
   const save = () => {
     onUpdate(task.id, title.trim() || task.title, from, to, category || null)
     setEditing(false)
@@ -111,7 +119,7 @@ const TaskRow: React.FC<{
       <input autoFocus value={title} onChange={e => setTitle(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false) }}
         className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 border-b border-violet-300 dark:border-violet-700 pb-0.5" />
-      <select value={category} onChange={e => setCategory(e.target.value)}
+      <select value={category} onChange={e => handleCategoryChange(e.target.value)}
         className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 dark:text-slate-400 border-0 cursor-pointer">
         {TASK_CATEGORIES.map(c => (
           <option key={c.value} value={c.value}>{c.label}</option>
@@ -175,11 +183,19 @@ const TASK_CATEGORIES = [
 const QuickAddRow: React.FC<{
   onAdd: (title: string, from: string, to: string, category: string | null) => void
   onClose: () => void
-}> = ({ onAdd, onClose }) => {
+  getAutoTitle?: (category: string) => string | null
+}> = ({ onAdd, onClose, getAutoTitle }) => {
   const [title, setTitle]       = useState('')
   const [from, setFrom]         = useState('')
   const [to, setTo]             = useState('')
   const [category, setCategory] = useState('')
+
+  const handleCategoryChange = (cat: string) => {
+    setCategory(cat)
+    const auto = cat ? getAutoTitle?.(cat) : null
+    if (auto) setTitle(auto)
+  }
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim()) return
@@ -195,7 +211,7 @@ const QuickAddRow: React.FC<{
       <input autoFocus value={title} onChange={e => setTitle(e.target.value)}
         placeholder="Task name…" onKeyDown={e => e.key === 'Escape' && onClose()}
         className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-300 dark:placeholder:text-slate-600" />
-      <select value={category} onChange={e => setCategory(e.target.value)}
+      <select value={category} onChange={e => handleCategoryChange(e.target.value)}
         className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 dark:text-slate-400 border-0 cursor-pointer">
         {TASK_CATEGORIES.map(c => (
           <option key={c.value} value={c.value}>{c.label}</option>
@@ -356,6 +372,11 @@ export const WeeklyPlanner: React.FC = () => {
     setInsertingAfter(null)
   }
 
+  const getAutoTitle = (category: string): string | null => {
+    if (category === 'react' && user) return getCurrentReactTopicTitle(user.id)
+    return null
+  }
+
   const handleDragEnd = (result: DropResult) => {
     setDragging(false)
     if (!result.destination || result.destination.index === result.source.index) return
@@ -500,6 +521,7 @@ export const WeeklyPlanner: React.FC = () => {
                 <QuickAddRow
                   onAdd={(title, from, to, category) => { handleAddTask(title, from, to, category); setAdding(false) }}
                   onClose={() => setAdding(false)}
+                  getAutoTitle={getAutoTitle}
                 />
               )}
             </AnimatePresence>
@@ -547,7 +569,8 @@ export const WeeklyPlanner: React.FC = () => {
                                     <ReactSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} date={selectedDate} />
                                   ) : (
                                     <TaskRow task={task} onToggle={toggleTask} onDelete={deleteTask}
-                                      onUpdate={(id, title, from, to, category) => handleUpdateTask(id, title, from, to, category)} />
+                                      onUpdate={(id, title, from, to, category) => handleUpdateTask(id, title, from, to, category)}
+                                      getAutoTitle={getAutoTitle} />
                                   )}
                                 </div>
                               </div>
@@ -560,6 +583,7 @@ export const WeeklyPlanner: React.FC = () => {
                               <QuickAddRow
                                 onAdd={(title, from, to, category) => handleInsertAt(index, title, from, to, category)}
                                 onClose={() => setInsertingAfter(null)}
+                                getAutoTitle={getAutoTitle}
                               />
                             ) : (
                               <div
