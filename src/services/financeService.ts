@@ -21,9 +21,19 @@ export interface FinanceGoal {
   color: string
 }
 
+export interface RecurringTransaction {
+  id: string
+  type: TransactionType
+  amount: number
+  category: string
+  note: string
+  appliedMonths: string[]  // ['2026-06', '2026-07', ...]
+}
+
 export interface FinanceData {
   transactions: Transaction[]
   goals: FinanceGoal[]
+  recurring: RecurringTransaction[]
   startingBalance: number
   startingBalanceDate: string | null
   monthlyIncome: number
@@ -75,7 +85,7 @@ function storageKey(userId: string): string {
 }
 
 const EMPTY: FinanceData = {
-  transactions: [], goals: [],
+  transactions: [], goals: [], recurring: [],
   startingBalance: 0, startingBalanceDate: null,
   monthlyIncome: 0, budgets: {},
 }
@@ -87,6 +97,7 @@ export function loadFinanceData(userId: string): FinanceData {
     return {
       transactions:        p.transactions        ?? [],
       goals:               p.goals               ?? [],
+      recurring:           p.recurring           ?? [],
       startingBalance:     p.startingBalance     ?? 0,
       startingBalanceDate: p.startingBalanceDate ?? null,
       monthlyIncome:       p.monthlyIncome       ?? 0,
@@ -131,6 +142,49 @@ export function updateGoal(data: FinanceData, id: string, patch: Partial<Omit<Fi
 
 export function deleteGoal(data: FinanceData, id: string): FinanceData {
   return { ...data, goals: data.goals.filter(g => g.id !== id) }
+}
+
+// ── Recurring transactions ────────────────────────────────────────────────────
+
+export function addRecurring(data: FinanceData, r: Omit<RecurringTransaction, 'id' | 'appliedMonths'>): FinanceData {
+  return { ...data, recurring: [...data.recurring, { ...r, id: uid(), appliedMonths: [] }] }
+}
+
+export function deleteRecurring(data: FinanceData, id: string): FinanceData {
+  return { ...data, recurring: data.recurring.filter(r => r.id !== id) }
+}
+
+export function editRecurring(data: FinanceData, id: string, patch: Partial<Omit<RecurringTransaction, 'id' | 'appliedMonths'>>): FinanceData {
+  return { ...data, recurring: data.recurring.map(r => r.id === id ? { ...r, ...patch } : r) }
+}
+
+// Auto-apply all recurring transactions that haven't been applied for today's month.
+// Returns the updated data (caller should persist if changed === true).
+export function applyRecurring(data: FinanceData, today: string): { data: FinanceData; changed: boolean } {
+  const currentMonth = monthKey(today)
+  const firstOfMonth = currentMonth + '-01'
+  let next = data
+  let changed = false
+
+  for (const r of data.recurring) {
+    if (!r.appliedMonths.includes(currentMonth)) {
+      next = addTransaction(next, {
+        type: r.type, amount: r.amount, category: r.category,
+        date: firstOfMonth, note: r.note || `${r.note} (recurring)`,
+      })
+      next = {
+        ...next,
+        recurring: next.recurring.map(rec =>
+          rec.id === r.id
+            ? { ...rec, appliedMonths: [...rec.appliedMonths, currentMonth] }
+            : rec
+        ),
+      }
+      changed = true
+    }
+  }
+
+  return { data: next, changed }
 }
 
 // ── Setup ─────────────────────────────────────────────────────────────────────

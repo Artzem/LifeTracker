@@ -6,12 +6,12 @@ import {
 } from 'recharts'
 import { useFinance } from '@/hooks/useFinance'
 import {
-  currentBalance, monthlyTotals, spendingByCategory,
-  last6MonthsData, categoryEmoji, fmt, fmtDecimal,
+  monthlyTotals, spendingByCategory,
+  last6MonthsData, categoryEmoji, fmt, fmtDecimal, monthKey,
   INCOME_CATEGORIES, EXPENSE_CATEGORIES,
-  type Transaction, type TransactionType,
+  type Transaction, type TransactionType, type RecurringTransaction,
 } from '@/services/financeService'
-import { TrendingUp, TrendingDown, Plus, X, ArrowRight } from '@/components/ui/Icons'
+import { TrendingUp, TrendingDown, Plus, X, ArrowRight, Trash2, RotateCw } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
 import { NavLink } from 'react-router-dom'
 
@@ -20,16 +20,18 @@ import { NavLink } from 'react-router-dom'
 const QuickAdd: React.FC<{
   defaultType: TransactionType
   onAdd: (tx: Omit<Transaction, 'id'>) => void
+  onAddRecurring: (r: Omit<RecurringTransaction, 'id' | 'appliedMonths'>) => void
   onClose: () => void
-}> = ({ defaultType, onAdd, onClose }) => {
+}> = ({ defaultType, onAdd, onAddRecurring, onClose }) => {
   const today = format(new Date(), 'yyyy-MM-dd')
-  const [type, setType]         = useState<TransactionType>(defaultType)
-  const [amount, setAmount]     = useState('')
+  const [type, setType]       = useState<TransactionType>(defaultType)
+  const [amount, setAmount]   = useState('')
   const [category, setCategory] = useState(
     defaultType === 'income' ? INCOME_CATEGORIES[0].value : EXPENSE_CATEGORIES[0].value
   )
-  const [note, setNote]   = useState('')
-  const [date, setDate]   = useState(today)
+  const [note, setNote]       = useState('')
+  const [date, setDate]       = useState(today)
+  const [recurring, setRecurring] = useState(false)
 
   const cats = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
 
@@ -42,8 +44,14 @@ const QuickAdd: React.FC<{
     e.preventDefault()
     const num = parseFloat(amount)
     if (!num || num <= 0) return
-    onAdd({ type, amount: num, category, date, note: note.trim() })
-    setAmount(''); setNote('')
+    if (recurring) {
+      onAddRecurring({ type, amount: num, category, note: note.trim() })
+      // Also add for this month immediately
+      onAdd({ type, amount: num, category, date, note: note.trim() })
+    } else {
+      onAdd({ type, amount: num, category, date, note: note.trim() })
+    }
+    setAmount(''); setNote(''); setRecurring(false)
   }
 
   return (
@@ -84,17 +92,32 @@ const QuickAdd: React.FC<{
 
       {/* Note + date */}
       <div className="flex gap-2">
-        <input type="text" placeholder="Note (optional)"
+        <input type="text" placeholder="Note (e.g. Netflix, Salary…)"
           value={note} onChange={e => setNote(e.target.value)}
           className="flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400 placeholder:text-slate-300" />
-        <input type="date" value={date} onChange={e => setDate(e.target.value)}
-          className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-sm outline-none border border-slate-200 dark:border-slate-700" />
+        {!recurring && (
+          <input type="date" value={date} onChange={e => setDate(e.target.value)}
+            className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-sm outline-none border border-slate-200 dark:border-slate-700" />
+        )}
       </div>
+
+      {/* Repeat monthly toggle */}
+      <button type="button" onClick={() => setRecurring(v => !v)}
+        className={cn(
+          'w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-sm font-medium transition-all',
+          recurring
+            ? 'border-violet-400 bg-violet-50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-300'
+            : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:border-violet-300 hover:text-violet-500'
+        )}>
+        <RotateCw size={14} className={recurring ? 'text-violet-500' : 'text-slate-400'} />
+        Repeat every month on the 1st
+        {recurring && <span className="ml-auto text-[10px] font-bold bg-violet-500 text-white px-1.5 py-0.5 rounded-full">ON</span>}
+      </button>
 
       <div className="flex gap-2">
         <button type="submit"
           className="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold transition-colors">
-          Add
+          {recurring ? 'Add + Set Recurring' : 'Add'}
         </button>
         <button type="button" onClick={onClose}
           className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-sm transition-colors hover:bg-slate-200 dark:hover:bg-slate-700">
@@ -186,8 +209,8 @@ const ChartTooltip = ({ active, payload, label }: any) => {
 
 export const FinanceOverview: React.FC = () => {
   const {
-    transactions, startingBalance, startingBalanceDate,
-    monthlyIncome, budgets, addTransaction, setupBalance, setupIncome,
+    transactions, recurring, startingBalance, startingBalanceDate,
+    budgets, addTransaction, addRecurring, deleteRecurring, setupBalance,
   } = useFinance()
 
   const [quickAdd, setQuickAdd] = useState<TransactionType | null>(null)
@@ -213,9 +236,8 @@ export const FinanceOverview: React.FC = () => {
     setQuickAdd(null)
   }
 
-  const handleSetup = (bal: number, inc: number, date: string) => {
+  const handleSetup = (bal: number, _inc: number, date: string) => {
     setupBalance(bal, date)
-    if (inc > 0) setupIncome(inc)
   }
 
   return (
@@ -284,10 +306,49 @@ export const FinanceOverview: React.FC = () => {
             key={quickAdd}
             defaultType={quickAdd}
             onAdd={handleQuickAdd}
+            onAddRecurring={r => { addRecurring(r); setQuickAdd(null) }}
             onClose={() => setQuickAdd(null)}
           />
         )}
       </AnimatePresence>
+
+      {/* ── Recurring transactions ── */}
+      {recurring.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5">
+          <div className="flex items-center gap-2 mb-3">
+            <RotateCw size={14} className="text-violet-500" />
+            <h2 className="text-sm font-bold text-slate-700 dark:text-slate-300">Monthly Recurring</h2>
+            <span className="text-[10px] text-slate-400 ml-1">auto-applies on the 1st</span>
+          </div>
+          <div className="space-y-2">
+            {recurring.map(r => {
+              const appliedThisMonth = r.appliedMonths.includes(monthKey(todayFull))
+              return (
+                <div key={r.id} className="flex items-center gap-3 py-2 border-b border-slate-100 dark:border-slate-800/60 last:border-0 group">
+                  <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-sm flex-shrink-0">
+                    {categoryEmoji(r.type, r.category)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">{r.note || r.category}</p>
+                    <p className="text-[10px] text-slate-400">{r.category} · every 1st</p>
+                  </div>
+                  <span className={cn('text-sm font-bold tabular-nums', r.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400')}>
+                    {r.type === 'income' ? '+' : '−'}{fmt(r.amount)}
+                  </span>
+                  {appliedThisMonth
+                    ? <span className="text-[10px] text-emerald-500 font-semibold bg-emerald-50 dark:bg-emerald-900/20 px-1.5 py-0.5 rounded-full">✓ Applied</span>
+                    : <span className="text-[10px] text-amber-500 font-semibold bg-amber-50 dark:bg-amber-900/20 px-1.5 py-0.5 rounded-full">Pending</span>
+                  }
+                  <button onClick={() => deleteRecurring(r.id)}
+                    className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-slate-300 hover:text-rose-400">
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ── Budget goals ── */}
       {Object.keys(budgets).length > 0 && (
@@ -295,7 +356,7 @@ export const FinanceOverview: React.FC = () => {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200">Budget Goals</h2>
-              <p className="text-[11px] text-slate-400 mt-0.5">Based on {fmt(monthlyIncome)}/mo income · 50/30/20 rule</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">50/30/20 rule · updates as you spend</p>
             </div>
             <span className="text-[10px] font-semibold text-violet-500 bg-violet-50 dark:bg-violet-950/30 px-2 py-1 rounded-full">{monthLabel}</span>
           </div>
@@ -329,38 +390,9 @@ export const FinanceOverview: React.FC = () => {
               )
             })}
           </div>
-          {monthlyIncome === 0 && (
-            <button
-              onClick={() => {
-                const inc = parseFloat(prompt('Enter your monthly income:') ?? '0')
-                if (inc > 0) setupIncome(inc)
-              }}
-              className="mt-3 text-xs text-violet-600 dark:text-violet-400 font-medium hover:underline"
-            >
-              + Set monthly income for budget goals
-            </button>
-          )}
         </div>
       )}
 
-      {/* Show setup income prompt if balance set but no income */}
-      {isSetup && monthlyIncome === 0 && Object.keys(budgets).length === 0 && (
-        <div className="bg-violet-50 dark:bg-violet-950/20 border border-violet-200 dark:border-violet-800/50 rounded-2xl p-4 flex items-center justify-between">
-          <div>
-            <p className="text-sm font-semibold text-violet-700 dark:text-violet-300">Enable Budget Goals</p>
-            <p className="text-xs text-violet-500 mt-0.5">Add your monthly income to get personalized category budgets</p>
-          </div>
-          <button
-            onClick={() => {
-              const inc = parseFloat(prompt('Monthly income ($):') ?? '0')
-              if (inc > 0) setupIncome(inc)
-            }}
-            className="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold hover:bg-violet-700 transition-colors shrink-0"
-          >
-            Set Income
-          </button>
-        </div>
-      )}
 
       {/* ── 6-month chart + category breakdown ── */}
       {transactions.length > 0 && (
