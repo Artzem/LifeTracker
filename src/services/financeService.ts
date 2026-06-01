@@ -53,6 +53,7 @@ export const EXPENSE_CATEGORIES = [
   { value: 'Subscriptions', emoji: '🔔' },
   { value: 'Car',           emoji: '🚗' },
   { value: 'Clothes/Care',  emoji: '👕' },
+  { value: 'Work/Realtor',  emoji: '🏢' },
   { value: 'ETC',           emoji: '📦' },
 ]
 
