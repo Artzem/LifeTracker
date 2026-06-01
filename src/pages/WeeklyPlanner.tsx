@@ -72,21 +72,35 @@ const DEFAULT_HABITS = [
 
 // ── Task row ──────────────────────────────────────────────────────────────────
 
+function categoryFromPattern(pattern: string | null): string {
+  if (pattern?.startsWith('category:')) return pattern.slice('category:'.length)
+  return ''
+}
+
 const TaskRow: React.FC<{
   task: Task
   onToggle: (id: string) => void
   onDelete: (id: string) => void
-  onUpdate: (id: string, title: string, from: string, to: string) => void
+  onUpdate: (id: string, title: string, from: string, to: string, category: string | null) => void
 }> = ({ task, onToggle, onDelete, onUpdate }) => {
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing]   = useState(false)
   const { display, notes, rawFrom, rawTo } = parseTime(task.description)
-  const [title, setTitle] = useState(task.title)
-  const [from, setFrom]   = useState(rawFrom)
-  const [to, setTo]       = useState(rawTo)
+  const [title, setTitle]       = useState(task.title)
+  const [from, setFrom]         = useState(rawFrom)
+  const [to, setTo]             = useState(rawTo)
+  const [category, setCategory] = useState(() => categoryFromPattern(task.recurrence_pattern))
   const done = task.status === 'done'
 
+  const openEdit = () => {
+    setTitle(task.title)
+    setFrom(rawFrom)
+    setTo(rawTo)
+    setCategory(categoryFromPattern(task.recurrence_pattern))
+    setEditing(true)
+  }
+
   const save = () => {
-    onUpdate(task.id, title.trim() || task.title, from, to)
+    onUpdate(task.id, title.trim() || task.title, from, to, category || null)
     setEditing(false)
   }
 
@@ -96,6 +110,12 @@ const TaskRow: React.FC<{
       <input autoFocus value={title} onChange={e => setTitle(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false) }}
         className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 border-b border-violet-300 dark:border-violet-700 pb-0.5" />
+      <select value={category} onChange={e => setCategory(e.target.value)}
+        className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 dark:text-slate-400 border-0 cursor-pointer">
+        {TASK_CATEGORIES.map(c => (
+          <option key={c.value} value={c.value}>{c.label}</option>
+        ))}
+      </select>
       <input type="time" value={from} onChange={e => setFrom(e.target.value)}
         className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
       <span className="text-slate-300 text-xs">–</span>
@@ -130,8 +150,7 @@ const TaskRow: React.FC<{
       </span>
 
       <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
-        <button onClick={() => { setTitle(task.title); setFrom(rawFrom); setTo(rawTo); setEditing(true) }}
-          className="p-1 rounded text-slate-300 hover:text-violet-500">
+        <button onClick={openEdit} className="p-1 rounded text-slate-300 hover:text-violet-500">
           <Pencil size={12} />
         </button>
         <button onClick={() => onDelete(task.id)} className="p-1 rounded text-slate-300 hover:text-rose-400">
@@ -314,8 +333,12 @@ export const WeeklyPlanner: React.FC = () => {
     })
   }
 
-  const handleUpdateTask = async (id: string, title: string, from: string, to: string) => {
-    await updateTask(id, { title, description: buildDesc(from, to, '') || null })
+  const handleUpdateTask = async (id: string, title: string, from: string, to: string, category: string | null) => {
+    await updateTask(id, {
+      title,
+      description: buildDesc(from, to, '') || null,
+      recurrence_pattern: category ? `category:${category}` : null,
+    })
   }
 
   const handleShift = async (mins: number) => {
@@ -482,7 +505,7 @@ export const WeeklyPlanner: React.FC = () => {
                       task={task}
                       onToggle={toggleTask}
                       onDelete={deleteTask}
-                      onUpdate={handleUpdateTask}
+                      onUpdate={(id, title, from, to, category) => handleUpdateTask(id, title, from, to, category)}
                     />
                   )
                 )}
