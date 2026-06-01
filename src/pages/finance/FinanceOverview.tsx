@@ -11,7 +11,7 @@ import {
   INCOME_CATEGORIES, EXPENSE_CATEGORIES,
   type Transaction, type TransactionType, type RecurringTransaction,
 } from '@/services/financeService'
-import { TrendingUp, TrendingDown, Plus, X, ArrowRight, Trash2, RotateCw } from '@/components/ui/Icons'
+import { TrendingUp, TrendingDown, Plus, X, ArrowRight, Trash2, RotateCw, Pencil, Check } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
 import { NavLink } from 'react-router-dom'
 
@@ -134,15 +134,13 @@ const SetupCard: React.FC<{
   onSetup: (balance: number, income: number, date: string) => void
 }> = ({ onSetup }) => {
   const [balance, setBalance] = useState('')
-  const [income, setIncome]   = useState('')
   const today = format(new Date(), 'yyyy-MM-dd')
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     const b = parseFloat(balance)
-    const i = parseFloat(income)
     if (!b) return
-    onSetup(b, i || 0, today)
+    onSetup(b, 0, today)
   }
 
   return (
@@ -154,35 +152,15 @@ const SetupCard: React.FC<{
     >
       <div>
         <p className="text-xs font-bold uppercase tracking-widest text-violet-200 mb-1">Welcome to Finance</p>
-        <h2 className="text-lg font-bold">Set your starting point</h2>
-        <p className="text-sm text-violet-200 mt-1">Enter your current balance and monthly income to unlock budget goals.</p>
+        <h2 className="text-lg font-bold">What's your current bank balance?</h2>
+        <p className="text-sm text-violet-200 mt-1">This is your starting point as of today. Everything you add from here gets tracked on top of this.</p>
       </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="text-[10px] font-bold uppercase tracking-wider text-violet-200 mb-1 block">
-            Current bank balance
-          </label>
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-violet-300 font-semibold">$</span>
-            <input autoFocus type="number" step="0.01" min="0" placeholder="8297.21"
-              value={balance} onChange={e => setBalance(e.target.value)}
-              className="w-full pl-7 pr-3 py-2.5 rounded-xl bg-white/10 text-white placeholder:text-violet-300 text-sm outline-none border border-white/20 focus:border-white/50" />
-          </div>
-        </div>
-        <div>
-          <label className="text-[10px] font-bold uppercase tracking-wider text-violet-200 mb-1 block">
-            Monthly income (optional)
-          </label>
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-violet-300 font-semibold">$</span>
-            <input type="number" step="0.01" min="0" placeholder="for budget goals"
-              value={income} onChange={e => setIncome(e.target.value)}
-              className="w-full pl-7 pr-3 py-2.5 rounded-xl bg-white/10 text-white placeholder:text-violet-300 text-sm outline-none border border-white/20 focus:border-white/50" />
-          </div>
-        </div>
+      <div className="relative">
+        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-violet-300 font-bold text-lg">$</span>
+        <input autoFocus type="number" step="0.01" min="0" placeholder="8297.21"
+          value={balance} onChange={e => setBalance(e.target.value)}
+          className="w-full pl-9 pr-4 py-3.5 rounded-xl bg-white/10 text-white placeholder:text-violet-300 text-lg font-bold outline-none border border-white/20 focus:border-white/60" />
       </div>
-
       <button type="submit"
         className="w-full py-3 rounded-xl bg-white text-violet-700 font-bold text-sm hover:bg-violet-50 transition-colors">
         Start Tracking →
@@ -213,7 +191,9 @@ export const FinanceOverview: React.FC = () => {
     budgets, addTransaction, addRecurring, deleteRecurring, setupBalance,
   } = useFinance()
 
-  const [quickAdd, setQuickAdd] = useState<TransactionType | null>(null)
+  const [quickAdd, setQuickAdd]         = useState<TransactionType | null>(null)
+  const [editingBalance, setEditingBalance] = useState(false)
+  const [balanceInput, setBalanceInput]     = useState('')
 
   const today      = format(new Date(), 'yyyy-MM')
   const todayFull  = format(new Date(), 'yyyy-MM-dd')
@@ -259,10 +239,50 @@ export const FinanceOverview: React.FC = () => {
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-1">Current Balance</p>
             <p className="text-4xl font-black text-white tracking-tight">{fmtDecimal(balance)}</p>
-            {startingBalanceDate && (
-              <p className="text-xs text-slate-400 mt-1">
-                Started {fmt(startingBalance)} on {format(new Date(startingBalanceDate + 'T12:00:00'), 'MMM d, yyyy')}
-              </p>
+            {/* Inline balance editor */}
+            {editingBalance ? (
+              <div className="flex items-center gap-2 mt-2">
+                <div className="relative">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-sm">$</span>
+                  <input
+                    autoFocus type="number" step="0.01" min="0"
+                    placeholder={startingBalance ? startingBalance.toFixed(2) : '8297.21'}
+                    value={balanceInput}
+                    onChange={e => setBalanceInput(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        const n = parseFloat(balanceInput)
+                        if (n > 0) { setupBalance(n, todayFull); setBalanceInput('') }
+                        setEditingBalance(false)
+                      }
+                      if (e.key === 'Escape') setEditingBalance(false)
+                    }}
+                    className="pl-7 pr-2 py-1.5 rounded-lg bg-white/10 text-white text-sm outline-none border border-white/30 focus:border-white/60 w-36"
+                  />
+                </div>
+                <button type="button" onClick={() => {
+                  const n = parseFloat(balanceInput)
+                  if (n > 0) { setupBalance(n, todayFull); setBalanceInput('') }
+                  setEditingBalance(false)
+                }} className="p-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white transition-colors">
+                  <Check size={13} />
+                </button>
+                <button type="button" onClick={() => setEditingBalance(false)}
+                  className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 transition-colors">
+                  <X size={13} />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 mt-1">
+                {startingBalanceDate
+                  ? <p className="text-xs text-slate-400">Base {fmt(startingBalance)} · as of {format(new Date(startingBalanceDate + 'T12:00:00'), 'MMM d, yyyy')}</p>
+                  : <p className="text-xs text-slate-500">No starting balance set</p>
+                }
+                <button type="button" onClick={() => { setBalanceInput(''); setEditingBalance(true) }}
+                  className="flex items-center gap-1 text-[10px] text-slate-400 hover:text-white transition-colors px-1.5 py-0.5 rounded hover:bg-white/10">
+                  <Pencil size={10} /> {startingBalanceDate ? 'Edit' : 'Set balance'}
+                </button>
+              </div>
             )}
           </div>
           <div className="text-right">
