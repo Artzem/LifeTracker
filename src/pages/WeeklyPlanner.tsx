@@ -10,10 +10,15 @@ import { useAuth } from '@/context/AuthContext'
 import { ChevronLeft, ChevronRight, Plus, Check, X, Copy, Trash2, Pencil } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
 import { LeetCodeSessionCard } from '@/components/planner/LeetCodeSessionCard'
+import { ReactSessionCard } from '@/components/planner/ReactSessionCard'
 import type { Task } from '@/types'
 
 function isLeetCodeTask(task: Task): boolean {
   return task.recurrence_pattern === 'category:leetcode' || /leetcode/i.test(task.title)
+}
+
+function isReactTask(task: Task): boolean {
+  return task.recurrence_pattern === 'category:react' || /\breact\b/i.test(task.title)
 }
 
 // ── Time helpers ──────────────────────────────────────────────────────────────
@@ -142,6 +147,7 @@ const TaskRow: React.FC<{
 const TASK_CATEGORIES = [
   { value: '',         label: 'General' },
   { value: 'leetcode', label: '🧑‍💻 LeetCode' },
+  { value: 'react',    label: '⚛️ React' },
 ]
 
 // ── Quick add ─────────────────────────────────────────────────────────────────
@@ -456,6 +462,14 @@ export const WeeklyPlanner: React.FC = () => {
                 {dayTasks.map(task =>
                   isLeetCodeTask(task) ? (
                     <LeetCodeSessionCard
+                      key={task.id}
+                      task={task}
+                      onToggle={toggleTask}
+                      onDelete={deleteTask}
+                      date={selectedDate}
+                    />
+                  ) : isReactTask(task) ? (
+                    <ReactSessionCard
                       key={task.id}
                       task={task}
                       onToggle={toggleTask}
