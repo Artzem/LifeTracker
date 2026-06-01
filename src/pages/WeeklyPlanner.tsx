@@ -13,6 +13,8 @@ import { cn } from '@/utils/helpers'
 import { LeetCodeSessionCard } from '@/components/planner/LeetCodeSessionCard'
 import { ReactSessionCard } from '@/components/planner/ReactSessionCard'
 import { getCurrentReactTopicTitle } from '@/services/reactSessionService'
+import { getCurrentDCTitle } from '@/services/dataCampService'
+import { DataCampCard } from '@/components/planner/DataCampCard'
 import type { Task } from '@/types'
 
 function isLeetCodeTask(task: Task): boolean {
@@ -21,6 +23,10 @@ function isLeetCodeTask(task: Task): boolean {
 
 function isReactTask(task: Task): boolean {
   return task.recurrence_pattern === 'category:react' || /\breact\b/i.test(task.title)
+}
+
+function isDataCampTask(task: Task): boolean {
+  return task.recurrence_pattern === 'category:datacamp' || /datacamp/i.test(task.title)
 }
 
 // ── Time helpers ──────────────────────────────────────────────────────────────
@@ -173,9 +179,10 @@ const TaskRow: React.FC<{
 // ── Task categories ───────────────────────────────────────────────────────────
 
 const TASK_CATEGORIES = [
-  { value: '',         label: 'General' },
-  { value: 'leetcode', label: '🧑‍💻 LeetCode' },
-  { value: 'react',    label: '⚛️ React' },
+  { value: '',          label: 'General' },
+  { value: 'leetcode',  label: '🧑‍💻 LeetCode' },
+  { value: 'react',     label: '⚛️ React' },
+  { value: 'datacamp',  label: '📊 DataCamp' },
 ]
 
 // ── Quick add ─────────────────────────────────────────────────────────────────
@@ -374,6 +381,7 @@ export const WeeklyPlanner: React.FC = () => {
 
   const getAutoTitle = (category: string): string | null => {
     if (category === 'react' && user) return getCurrentReactTopicTitle(user.id)
+    if (category === 'datacamp' && user) return getCurrentDCTitle(user.id)
     return null
   }
 
@@ -567,6 +575,8 @@ export const WeeklyPlanner: React.FC = () => {
                                     <LeetCodeSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} date={selectedDate} />
                                   ) : isReactTask(task) ? (
                                     <ReactSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} date={selectedDate} />
+                                  ) : isDataCampTask(task) ? (
+                                    <DataCampCard task={task} onToggle={toggleTask} onDelete={deleteTask} date={selectedDate} />
                                   ) : (
                                     <TaskRow task={task} onToggle={toggleTask} onDelete={deleteTask}
                                       onUpdate={(id, title, from, to, category) => handleUpdateTask(id, title, from, to, category)}
