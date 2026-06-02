@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { format } from 'date-fns'
 import { cn } from '@/utils/helpers'
-import { Check, X, ChevronDown, ExternalLink, RotateCw, BookOpen, Lightbulb } from '@/components/ui/Icons'
+import { Check, X, ChevronDown, ExternalLink, RotateCw, BookOpen, Lightbulb, Pencil } from '@/components/ui/Icons'
 import { useReactSession } from '@/hooks/useReactSession'
 import type { Task } from '@/types'
 import type { ReactSession, Confidence } from '@/services/reactSessionService'
@@ -213,18 +213,38 @@ const SessionContent: React.FC<{
 
 // ── Main component ────────────────────────────────────────────────────────────
 
+function parseRawTimes(desc: string | null): { rawFrom: string; rawTo: string } {
+  if (!desc) return { rawFrom: '', rawTo: '' }
+  const range = desc.match(/^(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/)
+  if (range) return { rawFrom: range[1], rawTo: range[2] }
+  const single = desc.match(/^(\d{1,2}:\d{2})/)
+  if (single) return { rawFrom: single[1], rawTo: '' }
+  return { rawFrom: '', rawTo: '' }
+}
+
 export const ReactSessionCard: React.FC<{
   task: Task
   onToggle: (id: string) => void
   onDelete: (id: string) => void
+  onUpdate: (id: string, from: string, to: string) => void
   date: Date
-}> = ({ task, onToggle, onDelete, date }) => {
+}> = ({ task, onToggle, onDelete, onUpdate, date }) => {
   const [expanded, setExpanded] = useState(false)
+  const [editingTime, setEditingTime] = useState(false)
+  const [editFrom, setEditFrom] = useState('')
+  const [editTo, setEditTo] = useState('')
   const { getSession, completeCurrentTopic, completeReview } = useReactSession()
 
   const session: ReactSession = useMemo(() => getSession(date), [getSession, date])
   const timeDisplay = parseTimeRange(task.description)
   const done = task.status === 'done'
+
+  const openTimeEdit = () => {
+    const { rawFrom, rawTo } = parseRawTimes(task.description)
+    setEditFrom(rawFrom)
+    setEditTo(rawTo)
+    setEditingTime(true)
+  }
 
   const handleComplete = (topicConf: Confidence, reviewConf: Confidence | null) => {
     completeCurrentTopic(topicConf, date)
@@ -263,11 +283,27 @@ export const ReactSessionCard: React.FC<{
           <ChevronDown size={13} className={cn('text-slate-300 transition-transform shrink-0', expanded && 'rotate-180')} />
         </button>
 
-        <div className="opacity-0 group-hover:opacity-100 transition-opacity">
-          <button onClick={() => onDelete(task.id)} className="p-1 rounded text-slate-300 hover:text-rose-400">
-            <X size={12} />
-          </button>
-        </div>
+        {editingTime ? (
+          <div className="flex items-center gap-1">
+            <input type="time" value={editFrom} onChange={e => setEditFrom(e.target.value)}
+              className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
+            <span className="text-slate-300 text-xs">–</span>
+            <input type="time" value={editTo} onChange={e => setEditTo(e.target.value)}
+              className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
+            <button onClick={() => { onUpdate(task.id, editFrom, editTo); setEditingTime(false) }}
+              className="text-xs px-2 py-1 bg-violet-600 text-white rounded font-medium hover:bg-violet-700">Save</button>
+            <button onClick={() => setEditingTime(false)} className="text-slate-300 hover:text-slate-500"><X size={13} /></button>
+          </div>
+        ) : (
+          <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+            <button onClick={openTimeEdit} className="p-1 rounded text-slate-300 hover:text-violet-500">
+              <Pencil size={12} />
+            </button>
+            <button onClick={() => onDelete(task.id)} className="p-1 rounded text-slate-300 hover:text-rose-400">
+              <X size={12} />
+            </button>
+          </div>
+        )}
       </div>
 
       <AnimatePresence initial={false}>

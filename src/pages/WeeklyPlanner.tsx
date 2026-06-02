@@ -217,6 +217,7 @@ const QuickAddRow: React.FC<{
   return (
     <motion.form initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
       onSubmit={submit}
+      noValidate
       className="flex items-center gap-2 py-2.5 px-1 border-b border-violet-200 dark:border-violet-800/50"
     >
       <div className="w-5 h-5 rounded-full border-2 border-slate-200 dark:border-slate-700 flex-shrink-0" />
@@ -591,11 +592,11 @@ export const WeeklyPlanner: React.FC = () => {
                                 {/* Task content */}
                                 <div className="flex-1 min-w-0">
                                   {isLeetCodeTask(task) ? (
-                                    <LeetCodeSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} date={selectedDate} />
+                                    <LeetCodeSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to) => handleUpdateTask(id, task.title, from, to, categoryFromPattern(task.recurrence_pattern))} date={selectedDate} />
                                   ) : isReactTask(task) ? (
-                                    <ReactSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} date={selectedDate} />
+                                    <ReactSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to) => handleUpdateTask(id, task.title, from, to, categoryFromPattern(task.recurrence_pattern))} date={selectedDate} />
                                   ) : isDataCampTask(task) ? (
-                                    <DataCampCard task={task} onToggle={toggleTask} onDelete={deleteTask} date={selectedDate} />
+                                    <DataCampCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to) => handleUpdateTask(id, task.title, from, to, categoryFromPattern(task.recurrence_pattern))} date={selectedDate} />
                                   ) : (
                                     <TaskRow
                                       task={task}
