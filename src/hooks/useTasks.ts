@@ -81,7 +81,9 @@ export const useTasks = () => {
   }
 
   const reorderTasks = async (reordered: Task[]) => {
-    setTasks(reordered)
+    const withNewPositions = reordered.map((t, i) => ({ ...t, position: i }))
+    const ids = new Set(reordered.map(t => t.id))
+    setTasks(prev => [...prev.filter(t => !ids.has(t.id)), ...withNewPositions])
     await taskService.reorder(reordered.map((t, i) => ({ id: t.id, position: i })))
   }
 

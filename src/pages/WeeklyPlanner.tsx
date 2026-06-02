@@ -348,8 +348,14 @@ export const WeeklyPlanner: React.FC = () => {
         return isValid(d) && isSameDay(d, selectedDate)
       })
       .sort((a, b) => {
-        if (a.position !== b.position) return a.position - b.position
-        return parseTime(a.description).sortKey.localeCompare(parseTime(b.description).sortKey)
+        const aTime = parseTime(a.description)
+        const bTime = parseTime(b.description)
+        const aHasTime = aTime.rawFrom !== ''
+        const bHasTime = bTime.rawFrom !== ''
+        if (aHasTime && bHasTime) return aTime.sortKey.localeCompare(bTime.sortKey)
+        if (aHasTime) return -1
+        if (bHasTime) return 1
+        return a.position - b.position
       }),
     [tasks, selectedDate]
   )
