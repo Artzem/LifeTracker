@@ -1,18 +1,17 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { format } from 'date-fns'
 import { useAuth } from '@/context/AuthContext'
 import {
   getDefaultState, generateSession, logProblem,
   type LCState, type LCSession, type Confidence,
 } from '@/services/leetcodeService'
+import { kvGet, kvSet } from '@/lib/userKV'
 
-function storageKey(userId: string): string {
-  return `lc_state_${userId}`
-}
+const LS_KEY = (userId: string) => `lc_state_${userId}`
 
-function readState(userId: string): LCState {
+function readLS(userId: string): LCState {
   try {
-    const raw = localStorage.getItem(storageKey(userId))
+    const raw = localStorage.getItem(LS_KEY(userId))
     return raw ? (JSON.parse(raw) as LCState) : getDefaultState()
   } catch {
     return getDefaultState()
@@ -23,12 +22,32 @@ export function useLeetCode() {
   const { user } = useAuth()
 
   const [state, setStateInternal] = useState<LCState>(() =>
-    user ? readState(user.id) : getDefaultState()
+    user ? readLS(user.id) : getDefaultState()
   )
 
+  useEffect(() => {
+    if (!user) return
+    async function load() {
+      const saved = await kvGet<LCState | null>(user!.id, 'lc_state', null)
+      if (saved) {
+        localStorage.setItem(LS_KEY(user!.id), JSON.stringify(saved))
+        setStateInternal(saved)
+      } else {
+        // Migrate from localStorage
+        const legacy = readLS(user!.id)
+        await kvSet(user!.id, 'lc_state', legacy)
+        setStateInternal(legacy)
+      }
+    }
+    load()
+  }, [user])
+
   const persist = useCallback((next: LCState) => {
-    if (user) localStorage.setItem(storageKey(user.id), JSON.stringify(next))
     setStateInternal(next)
+    if (user) {
+      localStorage.setItem(LS_KEY(user.id), JSON.stringify(next))
+      kvSet(user.id, 'lc_state', next)
+    }
   }, [user])
 
   const getSession = useCallback((date: Date): LCSession => {

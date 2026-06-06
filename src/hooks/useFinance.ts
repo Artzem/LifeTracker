@@ -9,6 +9,7 @@ import {
   setStartingBalance, setMonthlyIncome,
   type FinanceData, type Transaction, type FinanceGoal, type RecurringTransaction,
 } from '@/services/financeService'
+import { kvGet, kvSet } from '@/lib/userKV'
 
 const EMPTY: FinanceData = {
   transactions: [], goals: [], recurring: [],
@@ -19,26 +20,43 @@ const EMPTY: FinanceData = {
 export function useFinance() {
   const { user } = useAuth()
 
+  // Start with localStorage for an instant first render, Supabase load follows in useEffect
   const [data, setData] = useState<FinanceData>(() =>
     user ? loadFinanceData(user.id) : { ...EMPTY }
   )
 
-  const persist = useCallback((next: FinanceData) => {
-    if (user) saveFinanceData(user.id, next)
-    setData(next)
-  }, [user])
-
-  // Auto-apply recurring transactions on mount
   useEffect(() => {
     if (!user) return
-    const loaded = loadFinanceData(user.id)
-    const today = format(new Date(), 'yyyy-MM-dd')
-    const { data: applied, changed } = applyRecurring(loaded, today)
-    if (changed) {
-      saveFinanceData(user.id, applied)
-      setData(applied)
-    } else {
-      setData(loaded)
+    async function load() {
+      const today = format(new Date(), 'yyyy-MM-dd')
+
+      // Try Supabase first
+      let finData = await kvGet<FinanceData | null>(user!.id, 'finance', null)
+
+      if (!finData) {
+        // Migrate from localStorage if anything is there
+        const legacy = loadFinanceData(user!.id)
+        finData = legacy
+        if (legacy.transactions.length > 0 || legacy.startingBalance > 0) {
+          await kvSet(user!.id, 'finance', legacy)
+        }
+      }
+
+      // Apply recurring on load
+      const { data: applied, changed } = applyRecurring(finData, today)
+      const final = changed ? applied : finData
+      if (changed) await kvSet(user!.id, 'finance', final)
+      saveFinanceData(user!.id, final) // keep localStorage in sync as cache
+      setData(final)
+    }
+    load()
+  }, [user])
+
+  const persist = useCallback((next: FinanceData) => {
+    setData(next)
+    if (user) {
+      saveFinanceData(user.id, next) // localStorage cache
+      kvSet(user.id, 'finance', next) // Supabase sync
     }
   }, [user])
 

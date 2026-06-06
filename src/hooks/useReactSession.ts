@@ -1,18 +1,17 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { format } from 'date-fns'
 import { useAuth } from '@/context/AuthContext'
 import {
   getDefaultState, generateSession, logTopicComplete, logReviewOnly,
   type ReactState, type ReactSession, type Confidence,
 } from '@/services/reactSessionService'
+import { kvGet, kvSet } from '@/lib/userKV'
 
-function storageKey(userId: string): string {
-  return `react_session_${userId}`
-}
+const LS_KEY = (userId: string) => `react_session_${userId}`
 
-function readState(userId: string): ReactState {
+function readLS(userId: string): ReactState {
   try {
-    const raw = localStorage.getItem(storageKey(userId))
+    const raw = localStorage.getItem(LS_KEY(userId))
     return raw ? (JSON.parse(raw) as ReactState) : getDefaultState()
   } catch {
     return getDefaultState()
@@ -23,12 +22,31 @@ export function useReactSession() {
   const { user } = useAuth()
 
   const [state, setStateInternal] = useState<ReactState>(() =>
-    user ? readState(user.id) : getDefaultState()
+    user ? readLS(user.id) : getDefaultState()
   )
 
+  useEffect(() => {
+    if (!user) return
+    async function load() {
+      const saved = await kvGet<ReactState | null>(user!.id, 'react_session', null)
+      if (saved) {
+        localStorage.setItem(LS_KEY(user!.id), JSON.stringify(saved))
+        setStateInternal(saved)
+      } else {
+        const legacy = readLS(user!.id)
+        await kvSet(user!.id, 'react_session', legacy)
+        setStateInternal(legacy)
+      }
+    }
+    load()
+  }, [user])
+
   const persist = useCallback((next: ReactState) => {
-    if (user) localStorage.setItem(storageKey(user.id), JSON.stringify(next))
     setStateInternal(next)
+    if (user) {
+      localStorage.setItem(LS_KEY(user.id), JSON.stringify(next))
+      kvSet(user.id, 'react_session', next)
+    }
   }, [user])
 
   const getSession = useCallback((date: Date): ReactSession => {

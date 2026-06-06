@@ -1,18 +1,17 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { format } from 'date-fns'
 import { useAuth } from '@/context/AuthContext'
 import {
   getDefaultDCState, generateDCSession, toggleExercise, completeDay,
   type DCState, type DCSession,
 } from '@/services/dataCampService'
+import { kvGet, kvSet } from '@/lib/userKV'
 
-function storageKey(userId: string): string {
-  return `datacamp_${userId}`
-}
+const LS_KEY = (userId: string) => `datacamp_${userId}`
 
-function readState(userId: string): DCState {
+function readLS(userId: string): DCState {
   try {
-    const raw = localStorage.getItem(storageKey(userId))
+    const raw = localStorage.getItem(LS_KEY(userId))
     return raw ? (JSON.parse(raw) as DCState) : getDefaultDCState()
   } catch {
     return getDefaultDCState()
@@ -23,12 +22,31 @@ export function useDataCamp() {
   const { user } = useAuth()
 
   const [state, setStateInternal] = useState<DCState>(() =>
-    user ? readState(user.id) : getDefaultDCState()
+    user ? readLS(user.id) : getDefaultDCState()
   )
 
+  useEffect(() => {
+    if (!user) return
+    async function load() {
+      const saved = await kvGet<DCState | null>(user!.id, 'datacamp', null)
+      if (saved) {
+        localStorage.setItem(LS_KEY(user!.id), JSON.stringify(saved))
+        setStateInternal(saved)
+      } else {
+        const legacy = readLS(user!.id)
+        await kvSet(user!.id, 'datacamp', legacy)
+        setStateInternal(legacy)
+      }
+    }
+    load()
+  }, [user])
+
   const persist = useCallback((next: DCState) => {
-    if (user) localStorage.setItem(storageKey(user.id), JSON.stringify(next))
     setStateInternal(next)
+    if (user) {
+      localStorage.setItem(LS_KEY(user.id), JSON.stringify(next))
+      kvSet(user.id, 'datacamp', next)
+    }
   }, [user])
 
   const getSession = useCallback((): DCSession => generateDCSession(state), [state])
