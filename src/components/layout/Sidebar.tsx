@@ -119,7 +119,10 @@ const AppSwitcher: React.FC<{
 
 // ── Sidebar ───────────────────────────────────────────────────────────────────
 
-export const Sidebar: React.FC = () => {
+export const Sidebar: React.FC<{ mobileOpen?: boolean; onMobileClose?: () => void }> = ({
+  mobileOpen = false,
+  onMobileClose,
+}) => {
   const [collapsed, setCollapsed] = useState(false)
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
@@ -140,7 +143,13 @@ export const Sidebar: React.FC = () => {
     <motion.aside
       animate={{ width: collapsed ? 64 : 232 }}
       transition={{ duration: 0.2, ease: 'easeInOut' }}
-      className="relative flex flex-col h-full bg-white dark:bg-slate-900/95 border-r border-slate-200/80 dark:border-slate-800/80 overflow-hidden flex-shrink-0"
+      className={cn(
+        'flex flex-col h-full bg-white dark:bg-slate-900/95 border-r border-slate-200/80 dark:border-slate-800/80 overflow-hidden flex-shrink-0',
+        // Mobile: fixed overlay drawer
+        'fixed inset-y-0 left-0 z-30 md:relative md:inset-auto md:translate-x-0',
+        'transition-transform duration-200 ease-in-out md:transition-none',
+        mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+      )}
     >
       {/* App switcher (replaces static logo) */}
       <AppSwitcher isFinance={isFinance} collapsed={collapsed} navigate={navigate} />
@@ -156,6 +165,7 @@ export const Sidebar: React.FC = () => {
               cn('sidebar-item', collapsed && 'justify-center px-2', isActive && 'sidebar-item-active')
             }
             title={collapsed ? item.label : undefined}
+            onClick={onMobileClose}
           >
             <item.icon className="flex-shrink-0" style={{ width: 18, height: 18 }} />
             <AnimatePresence>
@@ -221,10 +231,10 @@ export const Sidebar: React.FC = () => {
         </div>
       </div>
 
-      {/* Collapse toggle */}
+      {/* Collapse toggle — desktop only */}
       <button
         onClick={() => setCollapsed(!collapsed)}
-        className="absolute top-4 -right-3 w-6 h-6 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shadow-sm text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors z-10"
+        className="hidden md:flex absolute top-4 -right-3 w-6 h-6 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 items-center justify-center shadow-sm text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors z-10"
       >
         {collapsed ? <ChevronRight style={{ width: 12, height: 12 }} /> : <ChevronLeft style={{ width: 12, height: 12 }} />}
       </button>

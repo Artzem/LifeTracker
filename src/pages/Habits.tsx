@@ -57,7 +57,7 @@ export const Habits: React.FC = () => {
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            className="grid grid-cols-3 gap-3"
+            className="grid grid-cols-1 sm:grid-cols-3 gap-3"
           >
             <Card padding="sm" className="flex items-center gap-3">
               <CircularProgress value={consistencyScore} size={48} color="#8b5cf6">

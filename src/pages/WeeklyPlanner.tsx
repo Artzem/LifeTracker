@@ -124,24 +124,28 @@ const TaskRow: React.FC<{
   }
 
   if (editing) return (
-    <motion.div layout className="flex items-center gap-2 py-2.5 px-1 border-b border-violet-200 dark:border-violet-800/40">
-      <div className="w-5 h-5 rounded-full border-2 border-slate-200 dark:border-slate-700 flex-shrink-0" />
-      <input autoFocus value={title} onChange={e => setTitle(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false) }}
-        className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 border-b border-violet-300 dark:border-violet-700 pb-0.5" />
-      <select value={category} onChange={e => handleCategoryChange(e.target.value)}
-        className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 dark:text-slate-400 border-0 cursor-pointer">
-        {TASK_CATEGORIES.map(c => (
-          <option key={c.value} value={c.value}>{c.label}</option>
-        ))}
-      </select>
-      <input type="time" value={from} onChange={e => setFrom(e.target.value)}
-        className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
-      <span className="text-slate-300 text-xs">–</span>
-      <input type="time" value={to} onChange={e => setTo(e.target.value)}
-        className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
-      <button onClick={save} className="text-xs px-2 py-1 bg-violet-600 text-white rounded font-medium hover:bg-violet-700">Save</button>
-      <button onClick={() => setEditing(false)} className="text-slate-300 hover:text-slate-500"><X size={13} /></button>
+    <motion.div layout className="py-2.5 px-1 border-b border-violet-200 dark:border-violet-800/40 space-y-1.5">
+      <div className="flex items-center gap-2">
+        <div className="w-5 h-5 rounded-full border-2 border-slate-200 dark:border-slate-700 flex-shrink-0" />
+        <input autoFocus value={title} onChange={e => setTitle(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false) }}
+          className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 border-b border-violet-300 dark:border-violet-700 pb-0.5 min-w-0" />
+        <button onClick={() => setEditing(false)} className="text-slate-300 hover:text-slate-500 flex-shrink-0"><X size={13} /></button>
+      </div>
+      <div className="flex items-center gap-1.5 pl-7 flex-wrap">
+        <select value={category} onChange={e => handleCategoryChange(e.target.value)}
+          className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 dark:text-slate-400 border-0 cursor-pointer">
+          {TASK_CATEGORIES.map(c => (
+            <option key={c.value} value={c.value}>{c.label}</option>
+          ))}
+        </select>
+        <input type="time" value={from} onChange={e => setFrom(e.target.value)}
+          className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
+        <span className="text-slate-300 text-xs">–</span>
+        <input type="time" value={to} onChange={e => setTo(e.target.value)}
+          className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
+        <button onClick={save} className="text-xs px-2 py-1 bg-violet-600 text-white rounded font-medium hover:bg-violet-700 ml-auto">Save</button>
+      </div>
     </motion.div>
   )
 
@@ -158,7 +162,7 @@ const TaskRow: React.FC<{
       </button>
 
       {display && (
-        <span className={cn('text-xs font-mono text-slate-400 dark:text-slate-500 w-36 flex-shrink-0 tabular-nums', done && 'line-through opacity-40')}>
+        <span className={cn('text-xs font-mono text-slate-400 dark:text-slate-500 w-28 sm:w-36 flex-shrink-0 tabular-nums', done && 'line-through opacity-40')}>
           {display}
         </span>
       )}
@@ -168,7 +172,7 @@ const TaskRow: React.FC<{
         {notes ? <span className="text-slate-400 text-xs ml-2">— {notes}</span> : null}
       </span>
 
-      <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+      <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
         <button onClick={openEdit} className="p-1 rounded text-slate-300 hover:text-violet-500">
           <Pencil size={12} />
         </button>
@@ -218,25 +222,29 @@ const QuickAddRow: React.FC<{
     <motion.form initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
       onSubmit={submit}
       noValidate
-      className="flex items-center gap-2 py-2.5 px-1 border-b border-violet-200 dark:border-violet-800/50"
+      className="py-2.5 px-1 border-b border-violet-200 dark:border-violet-800/50 space-y-1.5"
     >
-      <div className="w-5 h-5 rounded-full border-2 border-slate-200 dark:border-slate-700 flex-shrink-0" />
-      <input autoFocus value={title} onChange={e => setTitle(e.target.value)}
-        placeholder="Task name…" onKeyDown={e => e.key === 'Escape' && onClose()}
-        className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-300 dark:placeholder:text-slate-600" />
-      <select value={category} onChange={e => handleCategoryChange(e.target.value)}
-        className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 dark:text-slate-400 border-0 cursor-pointer">
-        {TASK_CATEGORIES.map(c => (
-          <option key={c.value} value={c.value}>{c.label}</option>
-        ))}
-      </select>
-      <input type="time" value={from} onChange={e => setFrom(e.target.value)}
-        className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
-      <span className="text-slate-300 text-xs">–</span>
-      <input type="time" value={to} onChange={e => setTo(e.target.value)}
-        className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
-      <button type="submit" className="text-xs px-2.5 py-1 rounded-lg bg-violet-600 text-white hover:bg-violet-700 font-medium">Add</button>
-      <button type="button" onClick={onClose} className="text-slate-300 hover:text-slate-500"><X size={14} /></button>
+      <div className="flex items-center gap-2">
+        <div className="w-5 h-5 rounded-full border-2 border-slate-200 dark:border-slate-700 flex-shrink-0" />
+        <input autoFocus value={title} onChange={e => setTitle(e.target.value)}
+          placeholder="Task name…" onKeyDown={e => e.key === 'Escape' && onClose()}
+          className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-300 dark:placeholder:text-slate-600 min-w-0" />
+        <button type="button" onClick={onClose} className="text-slate-300 hover:text-slate-500 flex-shrink-0"><X size={14} /></button>
+      </div>
+      <div className="flex items-center gap-1.5 pl-7 flex-wrap">
+        <select value={category} onChange={e => handleCategoryChange(e.target.value)}
+          className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 dark:text-slate-400 border-0 cursor-pointer">
+          {TASK_CATEGORIES.map(c => (
+            <option key={c.value} value={c.value}>{c.label}</option>
+          ))}
+        </select>
+        <input type="time" value={from} onChange={e => setFrom(e.target.value)}
+          className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
+        <span className="text-slate-300 text-xs">–</span>
+        <input type="time" value={to} onChange={e => setTo(e.target.value)}
+          className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
+        <button type="submit" className="text-xs px-2.5 py-1 rounded-lg bg-violet-600 text-white hover:bg-violet-700 font-medium ml-auto">Add</button>
+      </div>
     </motion.form>
   )
 }
@@ -443,7 +451,7 @@ export const WeeklyPlanner: React.FC = () => {
     <div className="flex flex-col h-full overflow-hidden bg-white dark:bg-slate-950">
 
       {/* ── Week strip ── */}
-      <div className="flex-shrink-0 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-6 pt-4 pb-0">
+      <div className="flex-shrink-0 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 sm:px-6 pt-3 sm:pt-4 pb-0">
         <div className="flex items-center justify-between mb-3">
           <div>
             <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
@@ -494,13 +502,13 @@ export const WeeklyPlanner: React.FC = () => {
 
       {/* ── Day content ── */}
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-2xl mx-auto px-6 py-6 space-y-8">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-6 sm:space-y-8">
 
           {/* Schedule */}
           <section>
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">Schedule</h2>
-              <div className="flex items-center gap-3">
+            <div className="flex items-start justify-between mb-3 gap-2">
+              <h2 className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 pt-0.5">Schedule</h2>
+              <div className="flex items-center flex-wrap justify-end gap-x-3 gap-y-1.5">
 
                 {/* Shift schedule */}
                 {hasTimed && (

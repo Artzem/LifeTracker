@@ -77,7 +77,7 @@ const QuickAdd: React.FC<{
       </div>
 
       {/* Amount + category */}
-      <div className="flex gap-2">
+      <div className="flex flex-col sm:flex-row gap-2">
         <div className="relative flex-1">
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">$</span>
           <input autoFocus type="number" min="0" step="0.01" placeholder="0.00"
@@ -91,7 +91,7 @@ const QuickAdd: React.FC<{
       </div>
 
       {/* Note + date */}
-      <div className="flex gap-2">
+      <div className="flex flex-col sm:flex-row gap-2">
         <input type="text" placeholder="Note (e.g. Netflix, Salary…)"
           value={note} onChange={e => setNote(e.target.value)}
           className="flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400 placeholder:text-slate-300" />
@@ -221,7 +221,7 @@ export const FinanceOverview: React.FC = () => {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 sm:py-8 space-y-4 sm:space-y-6">
 
       {/* Setup card — shown if never configured */}
       {!isSetup && (
@@ -416,8 +416,8 @@ export const FinanceOverview: React.FC = () => {
 
       {/* ── 6-month chart + category breakdown ── */}
       {transactions.length > 0 && (
-        <div className="grid grid-cols-5 gap-4">
-          <div className="col-span-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5">
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+          <div className="lg:col-span-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5">
             <h2 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-4">Last 6 Months</h2>
             <ResponsiveContainer width="100%" height={180}>
               <BarChart data={chartData} barSize={10} barGap={2}>
@@ -431,7 +431,7 @@ export const FinanceOverview: React.FC = () => {
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <div className="col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5">
+          <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5">
             <h2 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-4">This Month Spending</h2>
             {categories.length === 0
               ? <p className="text-xs text-slate-400 text-center mt-8">No expenses yet</p>

@@ -19,7 +19,7 @@ export const Header: React.FC<HeaderProps> = ({ title, description, actions }) =
       initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm sticky top-0 z-30"
+      className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm sticky top-0 z-30"
     >
       <div>
         <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100 leading-none">
