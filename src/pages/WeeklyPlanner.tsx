@@ -9,6 +9,7 @@ import { useTasks } from '@/hooks/useTasks'
 import { useHabits } from '@/hooks/useHabits'
 import { useAuth } from '@/context/AuthContext'
 import { ChevronLeft, ChevronRight, Plus, Check, X, Copy, Trash2, Pencil, GripVertical } from '@/components/ui/Icons'
+import { TimeScrollInput } from '@/components/ui/TimeScrollInput'
 import { cn } from '@/utils/helpers'
 import { LeetCodeSessionCard } from '@/components/planner/LeetCodeSessionCard'
 import { ReactSessionCard } from '@/components/planner/ReactSessionCard'
@@ -139,11 +140,9 @@ const TaskRow: React.FC<{
             <option key={c.value} value={c.value}>{c.label}</option>
           ))}
         </select>
-        <input type="time" value={from} onChange={e => setFrom(e.target.value)}
-          className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
+        <TimeScrollInput value={from} onChange={setFrom} />
         <span className="text-slate-300 text-xs">–</span>
-        <input type="time" value={to} onChange={e => setTo(e.target.value)}
-          className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
+        <TimeScrollInput value={to} onChange={setTo} />
         <button onClick={save} className="text-xs px-2 py-1 bg-violet-600 text-white rounded font-medium hover:bg-violet-700 ml-auto">Save</button>
       </div>
     </motion.div>
@@ -238,11 +237,9 @@ const QuickAddRow: React.FC<{
             <option key={c.value} value={c.value}>{c.label}</option>
           ))}
         </select>
-        <input type="time" value={from} onChange={e => setFrom(e.target.value)}
-          className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
+        <TimeScrollInput value={from} onChange={setFrom} />
         <span className="text-slate-300 text-xs">–</span>
-        <input type="time" value={to} onChange={e => setTo(e.target.value)}
-          className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 w-[88px]" />
+        <TimeScrollInput value={to} onChange={setTo} />
         <button type="submit" className="text-xs px-2.5 py-1 rounded-lg bg-violet-600 text-white hover:bg-violet-700 font-medium ml-auto">Add</button>
       </div>
     </motion.form>
