@@ -7,6 +7,11 @@ import {
   Code, BookOpen, Lightbulb, RotateCw, Pencil,
 } from '@/components/ui/Icons'
 import { TimeScrollInput } from '@/components/ui/TimeScrollInput'
+import { TASK_CATEGORIES } from '@/constants/taskCategories'
+
+function catFromPattern(p: string | null): string {
+  return p?.startsWith('category:') ? p.slice(9) : ''
+}
 import { useLeetCode } from '@/hooks/useLeetCode'
 import type { Task } from '@/types'
 import type { LCSession, Confidence } from '@/services/leetcodeService'
@@ -303,13 +308,15 @@ export const LeetCodeSessionCard: React.FC<{
   task: Task
   onToggle: (id: string) => void
   onDelete: (id: string) => void
-  onUpdate: (id: string, from: string, to: string) => void
+  onUpdate: (id: string, from: string, to: string, title?: string, category?: string | null) => void
   date: Date
 }> = ({ task, onToggle, onDelete, onUpdate, date }) => {
   const [expanded, setExpanded] = useState(false)
-  const [editingTime, setEditingTime] = useState(false)
-  const [editFrom, setEditFrom] = useState('')
-  const [editTo, setEditTo] = useState('')
+  const [editingTime, setEditingTime]   = useState(false)
+  const [editFrom, setEditFrom]         = useState('')
+  const [editTo, setEditTo]             = useState('')
+  const [editTitle, setEditTitle]       = useState('')
+  const [editCategory, setEditCategory] = useState('')
   const { getSession, logNewProblem, logReviewProblem } = useLeetCode()
 
   const session: LCSession = useMemo(() => getSession(date), [getSession, date])
@@ -320,6 +327,8 @@ export const LeetCodeSessionCard: React.FC<{
     const { rawFrom, rawTo } = parseRawTimes(task.description)
     setEditFrom(rawFrom)
     setEditTo(rawTo)
+    setEditTitle(task.title)
+    setEditCategory(catFromPattern(task.recurrence_pattern))
     setEditingTime(true)
   }
 
@@ -351,44 +360,58 @@ export const LeetCodeSessionCard: React.FC<{
           {done && <Check size={10} className="text-white" />}
         </button>
 
-        {/* Time */}
-        {timeDisplay && (
+        {/* Time — hidden while editing */}
+        {timeDisplay && !editingTime && (
           <span className={cn('text-xs font-mono text-slate-400 dark:text-slate-500 w-36 flex-shrink-0 tabular-nums', done && 'line-through opacity-40')}>
             {timeDisplay}
           </span>
         )}
 
-        {/* Title + expand */}
-        <button onClick={() => setExpanded(v => !v)}
-          className="flex-1 flex items-center gap-2 text-left min-w-0">
-          <span className={cn('text-sm font-semibold text-violet-700 dark:text-violet-400', done && 'line-through text-slate-400 dark:text-slate-500')}>
-            {task.title}
-          </span>
-          <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded-full shrink-0">
-            {session.topicName}
-          </span>
-          <ChevronDown size={13} className={cn('text-slate-300 transition-transform shrink-0', expanded && 'rotate-180')} />
-        </button>
-
-        {/* Actions */}
+        {/* Edit mode vs. view mode */}
         {editingTime ? (
-          <div className="flex items-center gap-1">
-            <TimeScrollInput value={editFrom} onChange={setEditFrom} />
-            <span className="text-slate-300 text-xs">–</span>
-            <TimeScrollInput value={editTo} onChange={setEditTo} />
-            <button onClick={() => { onUpdate(task.id, editFrom, editTo); setEditingTime(false) }}
-              className="text-xs px-2 py-1 bg-violet-600 text-white rounded font-medium hover:bg-violet-700">Save</button>
-            <button onClick={() => setEditingTime(false)} className="text-slate-300 hover:text-slate-500"><X size={13} /></button>
+          <div className="flex-1 flex flex-col gap-1.5 min-w-0">
+            <div className="flex items-center gap-1">
+              <select value={editCategory} onChange={e => setEditCategory(e.target.value)}
+                className="text-xs bg-slate-50 dark:bg-slate-800 rounded px-1.5 py-1 outline-none text-slate-500 dark:text-slate-400 cursor-pointer shrink-0">
+                {TASK_CATEGORIES.map(c => (
+                  <option key={c.value} value={c.value}>{c.label}</option>
+                ))}
+              </select>
+              <input type="text" value={editTitle} onChange={e => setEditTitle(e.target.value)}
+                placeholder="Task name…"
+                className="flex-1 min-w-0 text-xs bg-slate-50 dark:bg-slate-800 rounded px-2 py-1 outline-none text-slate-700 dark:text-slate-200 placeholder:text-slate-300 dark:placeholder:text-slate-600" />
+            </div>
+            <div className="flex items-center gap-1 flex-wrap">
+              <TimeScrollInput value={editFrom} onChange={setEditFrom} />
+              <span className="text-slate-300 text-xs">–</span>
+              <TimeScrollInput value={editTo} onChange={setEditTo} />
+              <button
+                onClick={() => { onUpdate(task.id, editFrom, editTo, editTitle || undefined, editCategory || null); setEditingTime(false) }}
+                className="text-xs px-2 py-1 bg-violet-600 text-white rounded font-medium hover:bg-violet-700 shrink-0">Save</button>
+              <button onClick={() => setEditingTime(false)} className="text-slate-300 hover:text-slate-500 shrink-0"><X size={13} /></button>
+            </div>
           </div>
         ) : (
-          <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
-            <button onClick={openTimeEdit} className="p-1 rounded text-slate-300 hover:text-violet-500">
-              <Pencil size={12} />
+          <>
+            <button onClick={() => setExpanded(v => !v)}
+              className="flex-1 flex items-center gap-2 text-left min-w-0">
+              <span className={cn('text-sm font-semibold text-violet-700 dark:text-violet-400', done && 'line-through text-slate-400 dark:text-slate-500')}>
+                {task.title}
+              </span>
+              <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded-full shrink-0">
+                {session.topicName}
+              </span>
+              <ChevronDown size={13} className={cn('text-slate-300 transition-transform shrink-0', expanded && 'rotate-180')} />
             </button>
-            <button onClick={() => onDelete(task.id)} className="p-1 rounded text-slate-300 hover:text-rose-400">
-              <X size={12} />
-            </button>
-          </div>
+            <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+              <button onClick={openTimeEdit} className="p-1 rounded text-slate-300 hover:text-violet-500">
+                <Pencil size={12} />
+              </button>
+              <button onClick={() => onDelete(task.id)} className="p-1 rounded text-slate-300 hover:text-rose-400">
+                <X size={12} />
+              </button>
+            </div>
+          </>
         )}
       </div>
 

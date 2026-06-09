@@ -10,6 +10,7 @@ import { useHabits } from '@/hooks/useHabits'
 import { useAuth } from '@/context/AuthContext'
 import { ChevronLeft, ChevronRight, Plus, Check, X, Copy, Trash2, Pencil, GripVertical } from '@/components/ui/Icons'
 import { TimeScrollInput } from '@/components/ui/TimeScrollInput'
+import { TASK_CATEGORIES } from '@/constants/taskCategories'
 import { cn } from '@/utils/helpers'
 import { LeetCodeSessionCard } from '@/components/planner/LeetCodeSessionCard'
 import { ReactSessionCard } from '@/components/planner/ReactSessionCard'
@@ -183,15 +184,7 @@ const TaskRow: React.FC<{
   )
 }
 
-// ── Task categories ───────────────────────────────────────────────────────────
-
-const TASK_CATEGORIES = [
-  { value: '',           label: 'General' },
-  { value: 'leetcode',   label: '🧑‍💻 LeetCode' },
-  { value: 'react',      label: '⚛️ React' },
-  { value: 'datacamp',   label: '📊 DataCamp' },
-  { value: 'spiritual',  label: '✝️ Bible & Pray' },
-]
+// ── Quick add ─────────────────────────────────────────────────────────────────
 
 // ── Quick add ─────────────────────────────────────────────────────────────────
 
@@ -603,11 +596,11 @@ export const WeeklyPlanner: React.FC = () => {
                                 {/* Task content */}
                                 <div className="flex-1 min-w-0">
                                   {isLeetCodeTask(task) ? (
-                                    <LeetCodeSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to) => handleUpdateTask(id, task.title, from, to, categoryFromPattern(task.recurrence_pattern))} date={selectedDate} />
+                                    <LeetCodeSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to, title, cat) => handleUpdateTask(id, title ?? task.title, from, to, cat !== undefined ? cat : categoryFromPattern(task.recurrence_pattern))} date={selectedDate} />
                                   ) : isReactTask(task) ? (
-                                    <ReactSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to) => handleUpdateTask(id, task.title, from, to, categoryFromPattern(task.recurrence_pattern))} date={selectedDate} />
+                                    <ReactSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to, title, cat) => handleUpdateTask(id, title ?? task.title, from, to, cat !== undefined ? cat : categoryFromPattern(task.recurrence_pattern))} date={selectedDate} />
                                   ) : isDataCampTask(task) ? (
-                                    <DataCampCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to) => handleUpdateTask(id, task.title, from, to, categoryFromPattern(task.recurrence_pattern))} date={selectedDate} />
+                                    <DataCampCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to, title, cat) => handleUpdateTask(id, title ?? task.title, from, to, cat !== undefined ? cat : categoryFromPattern(task.recurrence_pattern))} date={selectedDate} />
                                   ) : (
                                     <TaskRow
                                       task={task}
