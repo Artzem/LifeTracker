@@ -43,9 +43,14 @@ export interface FinanceData {
 // ── Categories ────────────────────────────────────────────────────────────────
 
 export const INCOME_CATEGORIES = [
-  { value: 'Earn',   emoji: '💰' },
-  { value: 'Work',   emoji: '💼' },
-  { value: 'Other',  emoji: '💸' },
+  { value: 'Salary',      emoji: '💼' },
+  { value: 'Freelance',   emoji: '💻' },
+  { value: 'Realtor',     emoji: '🏠' },
+  { value: 'Side Hustle', emoji: '⚡' },
+  { value: 'Investment',  emoji: '📈' },
+  { value: 'Rental',      emoji: '🏘️' },
+  { value: 'Gift',        emoji: '🎁' },
+  { value: 'Other',       emoji: '💸' },
 ]
 
 export const EXPENSE_CATEGORIES = [

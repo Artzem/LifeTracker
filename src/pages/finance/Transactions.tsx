@@ -6,7 +6,7 @@ import {
   INCOME_CATEGORIES, EXPENSE_CATEGORIES, categoryEmoji, fmt, monthKey,
   type Transaction, type TransactionType,
 } from '@/services/financeService'
-import { Plus, X, ChevronLeft, ChevronRight, Trash2 } from '@/components/ui/Icons'
+import { Plus, X, ChevronLeft, ChevronRight, Trash2, Pencil, Check } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
 
 // ── Add form ──────────────────────────────────────────────────────────────────
@@ -115,37 +115,97 @@ const AddForm: React.FC<{
 
 // ── Transaction row ───────────────────────────────────────────────────────────
 
-const TxRow: React.FC<{ tx: Transaction; onDelete: (id: string) => void }> = ({ tx, onDelete }) => (
-  <motion.div
-    layout initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }}
-    className="group flex items-center gap-3 py-3 border-b border-slate-100 dark:border-slate-800/60 last:border-0"
-  >
-    <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-lg flex-shrink-0">
-      {categoryEmoji(tx.type, tx.category)}
-    </div>
-    <div className="flex-1 min-w-0">
-      <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
-        {tx.note || tx.category}
-      </p>
-      <p className="text-[11px] text-slate-400">{tx.category} · {format(parseISO(tx.date), 'MMM d, yyyy')}</p>
-    </div>
-    <span className={cn(
-      'text-sm font-bold tabular-nums',
-      tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400'
-    )}>
-      {tx.type === 'income' ? '+' : '−'}{fmt(tx.amount)}
-    </span>
-    <button onClick={() => onDelete(tx.id)}
-      className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-lg text-slate-300 hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30">
-      <Trash2 size={13} />
-    </button>
-  </motion.div>
-)
+const TxRow: React.FC<{
+  tx: Transaction
+  onDelete: (id: string) => void
+  onEdit: (id: string, patch: Partial<Omit<Transaction, 'id'>>) => void
+}> = ({ tx, onDelete, onEdit }) => {
+  const [editing, setEditing] = useState(false)
+  const [amount, setAmount]   = useState(String(tx.amount))
+  const [category, setCategory] = useState(tx.category)
+  const [note, setNote]       = useState(tx.note)
+  const [date, setDate]       = useState(tx.date)
+  const cats = tx.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
+
+  const save = () => {
+    onEdit(tx.id, { amount: parseFloat(amount) || tx.amount, category, note, date })
+    setEditing(false)
+  }
+
+  if (editing) return (
+    <motion.div layout className="py-3 border-b border-violet-100 dark:border-violet-800/40 space-y-2.5">
+      {/* Category + Note */}
+      <div className="flex gap-2">
+        <select value={category} onChange={e => setCategory(e.target.value)}
+          className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400 cursor-pointer">
+          {cats.map(c => <option key={c.value} value={c.value}>{c.emoji} {c.value}</option>)}
+        </select>
+        <input value={note} onChange={e => setNote(e.target.value)}
+          placeholder="Note"
+          className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400 placeholder:text-slate-300" />
+      </div>
+      {/* Amount + Date */}
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-sm">$</span>
+          <input type="number" step="0.01" min="0" value={amount} onChange={e => setAmount(e.target.value)}
+            className="w-full pl-7 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400" />
+        </div>
+        <input type="date" value={date} onChange={e => setDate(e.target.value)}
+          className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400" />
+      </div>
+      {/* Actions */}
+      <div className="flex gap-2">
+        <button onClick={save}
+          className="flex items-center gap-1.5 flex-1 justify-center py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold transition-colors">
+          <Check size={14} /> Save
+        </button>
+        <button onClick={() => setEditing(false)}
+          className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+          Cancel
+        </button>
+      </div>
+    </motion.div>
+  )
+
+  return (
+    <motion.div
+      layout initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }}
+      className="group flex items-center gap-3 py-3 border-b border-slate-100 dark:border-slate-800/60 last:border-0"
+    >
+      <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-lg flex-shrink-0">
+        {categoryEmoji(tx.type, tx.category)}
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
+          {tx.note || tx.category}
+        </p>
+        <p className="text-[11px] text-slate-400">{tx.category} · {format(parseISO(tx.date), 'MMM d, yyyy')}</p>
+      </div>
+      <span className={cn(
+        'text-sm font-bold tabular-nums',
+        tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400'
+      )}>
+        {tx.type === 'income' ? '+' : '−'}{fmt(tx.amount)}
+      </span>
+      <div className="flex items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+        <button onClick={() => setEditing(true)}
+          className="p-1.5 rounded-lg text-slate-300 hover:text-violet-500 hover:bg-violet-50 dark:hover:bg-violet-950/30">
+          <Pencil size={13} />
+        </button>
+        <button onClick={() => onDelete(tx.id)}
+          className="p-1.5 rounded-lg text-slate-300 hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30">
+          <Trash2 size={13} />
+        </button>
+      </div>
+    </motion.div>
+  )
+}
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export const Transactions: React.FC = () => {
-  const { transactions, addTransaction, deleteTransaction } = useFinance()
+  const { transactions, addTransaction, deleteTransaction, editTransaction } = useFinance()
   const [adding, setAdding] = useState(false)
   const [filterType, setFilterType] = useState<'all' | TransactionType>('all')
 
@@ -228,7 +288,7 @@ export const Transactions: React.FC = () => {
         ) : (
           <AnimatePresence initial={false}>
             {filtered.map(tx => (
-              <TxRow key={tx.id} tx={tx} onDelete={deleteTransaction} />
+              <TxRow key={tx.id} tx={tx} onDelete={deleteTransaction} onEdit={editTransaction} />
             ))}
           </AnimatePresence>
         )}
