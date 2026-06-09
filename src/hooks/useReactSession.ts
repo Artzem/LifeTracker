@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect } from 'react'
 import { format } from 'date-fns'
 import { useAuth } from '@/context/AuthContext'
 import {
-  getDefaultState, generateSession, logTopicComplete, logReviewOnly,
+  getDefaultState, generateSession, logTopicComplete, advanceCssReview, migrateState,
   type ReactState, type ReactSession, type Confidence,
 } from '@/services/reactSessionService'
 import { kvGet, kvSet } from '@/lib/userKV'
@@ -12,7 +12,8 @@ const LS_KEY = (userId: string) => `react_session_${userId}`
 function readLS(userId: string): ReactState {
   try {
     const raw = localStorage.getItem(LS_KEY(userId))
-    return raw ? (JSON.parse(raw) as ReactState) : getDefaultState()
+    const parsed = raw ? (JSON.parse(raw) as ReactState) : null
+    return parsed ? migrateState(parsed) : getDefaultState()
   } catch {
     return getDefaultState()
   }
@@ -30,8 +31,13 @@ export function useReactSession() {
     async function load() {
       const saved = await kvGet<ReactState | null>(user!.id, 'react_session', null)
       if (saved) {
-        localStorage.setItem(LS_KEY(user!.id), JSON.stringify(saved))
-        setStateInternal(saved)
+        const migrated = migrateState(saved)
+        localStorage.setItem(LS_KEY(user!.id), JSON.stringify(migrated))
+        setStateInternal(migrated)
+        // Persist migrated state back if it changed
+        if (migrated !== saved) {
+          kvSet(user!.id, 'react_session', migrated)
+        }
       } else {
         const legacy = readLS(user!.id)
         await kvSet(user!.id, 'react_session', legacy)
@@ -58,9 +64,9 @@ export function useReactSession() {
     persist(logTopicComplete(state, state.topicIdx, confidence, today))
   }, [state, persist])
 
-  const completeReview = useCallback((topicIdx: number, confidence: Confidence, date: Date) => {
-    const today = format(date, 'yyyy-MM-dd')
-    persist(logReviewOnly(state, topicIdx, confidence, today))
+  // Advances to the next CSS review topic (confidence is noted but scheduling is sequential)
+  const completeReview = useCallback((_cssIdx: number, _confidence: Confidence, _date: Date) => {
+    persist(advanceCssReview(state))
   }, [state, persist])
 
   const resetProgress = useCallback(() => persist(getDefaultState()), [persist])

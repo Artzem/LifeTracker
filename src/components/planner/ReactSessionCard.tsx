@@ -6,7 +6,7 @@ import { Check, X, ChevronDown, ExternalLink, RotateCw, BookOpen, Lightbulb, Pen
 import { useReactSession } from '@/hooks/useReactSession'
 import type { Task } from '@/types'
 import type { ReactSession, Confidence } from '@/services/reactSessionService'
-import { REACT_CURRICULUM } from '@/services/reactSessionService'
+import { REACT_CURRICULUM, CSS_REVIEW_LIST } from '@/services/reactSessionService'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -80,7 +80,7 @@ const SessionContent: React.FC<{
   if (done || session.alreadyCompletedToday) {
     return (
       <div className="mt-3 flex items-center gap-2 text-emerald-600 dark:text-emerald-400 text-sm font-medium">
-        <Check size={14} /> Topic complete — next up: {REACT_CURRICULUM[session.topicIdx + 1]?.title ?? 'You finished the curriculum!'}
+        <Check size={14} /> Topic complete — next up: {REACT_CURRICULUM[session.topicIdx + 1]?.title ?? 'You finished the curriculum! 🎉'}
       </div>
     )
   }
@@ -110,32 +110,32 @@ const SessionContent: React.FC<{
         </span>
       </div>
 
-      {/* Review */}
-      {session.reviewItem ? (
+      {/* CSS Review */}
+      {session.reviewItem && (
         <div className="rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50/50 dark:bg-amber-900/10 p-3">
           <div className="flex items-center gap-2 mb-2">
             <RotateCw size={13} className="text-slate-400" />
-            <span className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">Review</span>
-            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400">20 min</span>
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">CSS Review</span>
+            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400">~{session.reviewItem.topic.estimatedMinutes} min</span>
+            <span className="text-[10px] text-slate-400 ml-auto">
+              {session.cssReviewIdx + 1}/{CSS_REVIEW_LIST.length}
+            </span>
           </div>
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-0.5">
             {session.reviewItem.topic.title}
           </p>
-          <p className="text-[11px] text-amber-700 dark:text-amber-400 italic mb-1">
+          <p className="text-[11px] text-amber-700 dark:text-amber-400 italic mb-2">
             {session.reviewItem.focusTip}
           </p>
-          <p className="text-[10px] text-slate-400">
-            Completed {format(new Date(session.reviewItem.completedDate + 'T12:00:00'), 'MMM d')}
-          </p>
-        </div>
-      ) : (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-700/50 bg-slate-50 dark:bg-slate-800/30 p-3">
-          <div className="flex items-center gap-2 mb-1">
-            <RotateCw size={13} className="text-slate-400" />
-            <span className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">Review</span>
-            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400">20 min</span>
+          <div className="rounded-lg bg-amber-100/60 dark:bg-amber-900/20 px-3 py-2 mb-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-1">Exercise</p>
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">{session.reviewItem.topic.exercise}</p>
           </div>
-          <p className="text-xs text-slate-400 italic">No topics due for review yet — they'll appear here as you complete more sessions.</p>
+          <a href={session.reviewItem.topic.resourceUrl} target="_blank" rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:text-amber-700 bg-amber-100 dark:bg-amber-900/30 hover:bg-amber-200 dark:hover:bg-amber-900/50 px-2.5 py-1 rounded-lg transition-colors">
+            <ExternalLink size={11} />
+            {session.reviewItem.topic.resourceLabel}
+          </a>
         </div>
       )}
 
@@ -183,7 +183,7 @@ const SessionContent: React.FC<{
             />
             {session.reviewItem && (
               <ConfidencePicker
-                label={`Review: ${session.reviewItem.topic.title}`}
+                label={`CSS Review: ${session.reviewItem.topic.title}`}
                 selected={reviewConf}
                 onSelect={setReviewConf}
               />
