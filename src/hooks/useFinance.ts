@@ -35,6 +35,9 @@ export function useFinance() {
       // Try Supabase first
       let finData = await kvGet<FinanceData | null>(user!.id, 'finance', null)
 
+      // Normalize fields added after initial release (backwards compat)
+      if (finData) finData = { ...finData, buckets: finData.buckets ?? [] }
+
       if (!finData) {
         // Migrate from localStorage if anything is there
         const legacy = loadFinanceData(user!.id)

@@ -218,21 +218,21 @@ export function applyRecurring(data: FinanceData, today: string): { data: Financ
 
 export function addBucket(data: FinanceData, bucket: Omit<BudgetBucket, 'id' | 'items' | 'createdAt'>): FinanceData {
   const newBucket: BudgetBucket = { ...bucket, id: uid(), items: [], createdAt: new Date().toISOString().slice(0, 10) }
-  return { ...data, buckets: [...data.buckets, newBucket] }
+  return { ...data, buckets: [...(data.buckets ?? []), newBucket] }
 }
 
 export function deleteBucket(data: FinanceData, id: string): FinanceData {
-  return { ...data, buckets: data.buckets.filter(b => b.id !== id) }
+  return { ...data, buckets: (data.buckets ?? []).filter(b => b.id !== id) }
 }
 
 export function updateBucket(data: FinanceData, id: string, patch: Partial<Pick<BudgetBucket, 'name' | 'emoji' | 'color'>>): FinanceData {
-  return { ...data, buckets: data.buckets.map(b => b.id === id ? { ...b, ...patch } : b) }
+  return { ...data, buckets: (data.buckets ?? []).map(b => b.id === id ? { ...b, ...patch } : b) }
 }
 
 export function addBucketItem(data: FinanceData, bucketId: string, item: Omit<BucketItem, 'id' | 'addedToTracker'>): FinanceData {
   return {
     ...data,
-    buckets: data.buckets.map(b =>
+    buckets: (data.buckets ?? []).map(b =>
       b.id === bucketId
         ? { ...b, items: [...b.items, { ...item, id: uid(), addedToTracker: false }] }
         : b
@@ -243,7 +243,7 @@ export function addBucketItem(data: FinanceData, bucketId: string, item: Omit<Bu
 export function deleteBucketItem(data: FinanceData, bucketId: string, itemId: string): FinanceData {
   return {
     ...data,
-    buckets: data.buckets.map(b =>
+    buckets: (data.buckets ?? []).map(b =>
       b.id === bucketId ? { ...b, items: b.items.filter(i => i.id !== itemId) } : b
     ),
   }
@@ -252,7 +252,7 @@ export function deleteBucketItem(data: FinanceData, bucketId: string, itemId: st
 export function markBucketItemAdded(data: FinanceData, bucketId: string, itemId: string): FinanceData {
   return {
     ...data,
-    buckets: data.buckets.map(b =>
+    buckets: (data.buckets ?? []).map(b =>
       b.id === bucketId
         ? { ...b, items: b.items.map(i => i.id === itemId ? { ...i, addedToTracker: true } : i) }
         : b
