@@ -2,8 +2,8 @@ import React, { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { format } from 'date-fns'
 import { useFinance } from '@/hooks/useFinance'
-import { GOAL_COLORS, fmt, type FinanceGoal } from '@/services/financeService'
-import { Plus, X, Trash2, Pencil, Check } from '@/components/ui/Icons'
+import { GOAL_COLORS, fmt, fmtDecimal, type FinanceGoal, type BudgetBucket, type BucketItem } from '@/services/financeService'
+import { Plus, X, Trash2, Pencil, Check, ChevronDown } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
 
 const GOAL_EMOJIS = ['🏖️', '🏠', '🚗', '✈️', '💍', '📱', '💻', '🎓', '🏋️', '🎸', '🐕', '💰', '🏥', '🛍️', '🎯']
@@ -196,64 +196,316 @@ const GoalCard: React.FC<{
   )
 }
 
+// ── Bucket (Trips & Events) ───────────────────────────────────────────────────
+
+const BUCKET_EMOJIS = ['✈️', '🏖️', '🎉', '🍽️', '🛒', '🎭', '🏕️', '🎸', '🚢', '🏔️', '🎊', '🎟️', '🧳', '🌍', '🏄']
+
+const AddBucketForm: React.FC<{ onAdd: (b: Omit<BudgetBucket, 'id' | 'items' | 'createdAt'>) => void; onClose: () => void }> =
+  ({ onAdd, onClose }) => {
+    const [name, setName]   = useState('')
+    const [emoji, setEmoji] = useState('✈️')
+    const [color, setColor] = useState(GOAL_COLORS[1])
+
+    const submit = (e: React.FormEvent) => {
+      e.preventDefault()
+      if (!name.trim()) return
+      onAdd({ name: name.trim(), emoji, color })
+    }
+
+    return (
+      <motion.form
+        initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
+        onSubmit={submit}
+        className="bg-white dark:bg-slate-900 rounded-2xl border border-cyan-200 dark:border-cyan-800/50 p-5 space-y-4"
+      >
+        <div>
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">Pick an emoji</p>
+          <div className="flex flex-wrap gap-1.5">
+            {BUCKET_EMOJIS.map(e => (
+              <button key={e} type="button" onClick={() => setEmoji(e)}
+                className={cn('w-8 h-8 rounded-lg text-lg flex items-center justify-center transition-all', emoji === e ? 'bg-cyan-100 dark:bg-cyan-900/40 ring-2 ring-cyan-400' : 'hover:bg-slate-100 dark:hover:bg-slate-800')}>
+                {e}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex gap-2">
+          {GOAL_COLORS.map(c => (
+            <button key={c} type="button" onClick={() => setColor(c)}
+              className={cn('w-6 h-6 rounded-full transition-all', color === c && 'ring-2 ring-offset-2 ring-slate-400 dark:ring-offset-slate-900')}
+              style={{ background: c }} />
+          ))}
+        </div>
+        <input autoFocus type="text" placeholder="Name (e.g. Spain Trip)"
+          value={name} onChange={e => setName(e.target.value)}
+          className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-cyan-400 placeholder:text-slate-300 dark:placeholder:text-slate-600" />
+        <div className="flex gap-2">
+          <button type="submit"
+            className="flex-1 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-semibold transition-colors">
+            Create
+          </button>
+          <button type="button" onClick={onClose}
+            className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-sm transition-colors hover:bg-slate-200 dark:hover:bg-slate-700">
+            Cancel
+          </button>
+        </div>
+      </motion.form>
+    )
+  }
+
+const BucketCard: React.FC<{
+  bucket: BudgetBucket
+  onDelete: (id: string) => void
+  onAddItem: (bucketId: string, item: Omit<BucketItem, 'id' | 'addedToTracker'>) => void
+  onDeleteItem: (bucketId: string, itemId: string) => void
+  onAddToTracker: (bucketId: string, itemId: string, item: BucketItem) => void
+}> = ({ bucket, onDelete, onAddItem, onDeleteItem, onAddToTracker }) => {
+  const [expanded, setExpanded] = useState(true)
+  const [addingItem, setAddingItem] = useState(false)
+  const [itemAmount, setItemAmount] = useState('')
+  const [itemNote, setItemNote] = useState('')
+  const [itemDate, setItemDate] = useState(format(new Date(), 'yyyy-MM-dd'))
+
+  const total = bucket.items.reduce((s, i) => s + i.amount, 0)
+
+  const submitItem = (e: React.FormEvent) => {
+    e.preventDefault()
+    const n = parseFloat(itemAmount)
+    if (!n || n <= 0) return
+    onAddItem(bucket.id, { amount: n, note: itemNote.trim(), date: itemDate })
+    setItemAmount('')
+    setItemNote('')
+    setItemDate(format(new Date(), 'yyyy-MM-dd'))
+    setAddingItem(false)
+  }
+
+  return (
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 overflow-hidden">
+      {/* Header */}
+      <div className="flex items-center gap-3 p-4">
+        <div className="w-10 h-10 rounded-xl flex items-center justify-center text-xl flex-shrink-0"
+          style={{ background: bucket.color + '25' }}>
+          {bucket.emoji}
+        </div>
+        <button onClick={() => setExpanded(v => !v)} className="flex-1 flex items-center gap-2 text-left min-w-0">
+          <span className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">{bucket.name}</span>
+          <span className="text-xs font-semibold tabular-nums shrink-0" style={{ color: bucket.color }}>
+            {fmtDecimal(total)}
+          </span>
+          <ChevronDown size={13} className={cn('text-slate-300 transition-transform shrink-0 ml-auto', expanded && 'rotate-180')} />
+        </button>
+        <button onClick={() => onDelete(bucket.id)} className="p-1.5 rounded-lg text-slate-300 hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors flex-shrink-0">
+          <Trash2 size={13} />
+        </button>
+      </div>
+
+      {/* Items */}
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+            className="overflow-hidden"
+          >
+            <div className="px-4 pb-4 space-y-2">
+              {bucket.items.length === 0 && !addingItem && (
+                <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-3">No expenses yet</p>
+              )}
+
+              {bucket.items.map(item => (
+                <div key={item.id} className="flex items-center gap-2 group/item py-1.5 border-b border-slate-50 dark:border-slate-800/60 last:border-0">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                        {fmtDecimal(item.amount)}
+                      </span>
+                      {item.note && (
+                        <span className="text-xs text-slate-400 dark:text-slate-500 truncate">{item.note}</span>
+                      )}
+                    </div>
+                    <span className="text-[10px] text-slate-300 dark:text-slate-600">
+                      {format(new Date(item.date + 'T12:00:00'), 'MMM d, yyyy')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 opacity-0 group-hover/item:opacity-100 transition-opacity">
+                    {!item.addedToTracker ? (
+                      <button
+                        onClick={() => onAddToTracker(bucket.id, item.id, item)}
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-50 dark:bg-cyan-900/20 text-cyan-600 dark:text-cyan-400 hover:bg-cyan-100 dark:hover:bg-cyan-900/40 border border-cyan-200 dark:border-cyan-800 whitespace-nowrap transition-colors">
+                        + tracker
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                        added ✓
+                      </span>
+                    )}
+                    <button onClick={() => onDeleteItem(bucket.id, item.id)} className="p-1 rounded text-slate-300 hover:text-rose-400 transition-colors">
+                      <X size={11} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              {/* Add item form */}
+              <AnimatePresence initial={false}>
+                {addingItem && (
+                  <motion.form
+                    initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
+                    onSubmit={submitItem}
+                    className="overflow-hidden"
+                  >
+                    <div className="flex gap-2 flex-wrap pt-2">
+                      <div className="relative w-28 flex-shrink-0">
+                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-semibold">$</span>
+                        <input autoFocus type="number" min="0" step="0.01" placeholder="0.00"
+                          value={itemAmount} onChange={e => setItemAmount(e.target.value)}
+                          className="w-full pl-6 pr-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs outline-none border border-slate-200 dark:border-slate-700 focus:border-cyan-400" />
+                      </div>
+                      <input type="text" placeholder="Note (optional)"
+                        value={itemNote} onChange={e => setItemNote(e.target.value)}
+                        className="flex-1 min-w-24 px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs outline-none border border-slate-200 dark:border-slate-700 focus:border-cyan-400 placeholder:text-slate-300" />
+                      <input type="date"
+                        value={itemDate} onChange={e => setItemDate(e.target.value)}
+                        className="px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs outline-none border border-slate-200 dark:border-slate-700 focus:border-cyan-400" />
+                      <button type="submit" className="px-2.5 py-1.5 rounded-lg bg-cyan-600 text-white text-xs font-semibold hover:bg-cyan-700 flex-shrink-0">
+                        <Check size={12} />
+                      </button>
+                      <button type="button" onClick={() => setAddingItem(false)} className="px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-600 text-xs flex-shrink-0">
+                        <X size={12} />
+                      </button>
+                    </div>
+                  </motion.form>
+                )}
+              </AnimatePresence>
+
+              {!addingItem && (
+                <button onClick={() => setAddingItem(true)}
+                  className="flex items-center gap-1.5 text-xs font-semibold text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 transition-colors pt-1">
+                  <Plus size={12} /> Add expense
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export const FinanceGoals: React.FC = () => {
-  const { goals, addGoal, updateGoal, deleteGoal } = useFinance()
+  const { goals, addGoal, updateGoal, deleteGoal, buckets, addBucket, deleteBucket, addBucketItem, deleteBucketItem, markBucketItemAdded } = useFinance()
   const [adding, setAdding] = useState(false)
+  const [addingBucket, setAddingBucket] = useState(false)
 
   const active    = goals.filter(g => g.currentAmount < g.targetAmount)
   const completed = goals.filter(g => g.currentAmount >= g.targetAmount)
 
+  const handleAddToTracker = (bucketId: string, itemId: string, item: BucketItem) => {
+    markBucketItemAdded(bucketId, itemId, {
+      type: 'expense',
+      amount: item.amount,
+      category: 'ETC',
+      date: item.date,
+      note: item.note || 'Trip/event expense',
+    })
+  }
+
   return (
-    <div className="max-w-3xl mx-auto px-6 py-8 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Financial Goals</h1>
-          <p className="text-sm text-slate-400 mt-0.5">
-            {active.length} active · {completed.length} completed
-          </p>
+    <div className="max-w-3xl mx-auto px-6 py-8 space-y-10">
+      {/* ── Goals ── */}
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Financial Goals</h1>
+            <p className="text-sm text-slate-400 mt-0.5">
+              {active.length} active · {completed.length} completed
+            </p>
+          </div>
+          <button onClick={() => setAdding(v => !v)}
+            className="flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white transition-colors">
+            <Plus size={15} /> New Goal
+          </button>
         </div>
-        <button onClick={() => setAdding(v => !v)}
-          className="flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white transition-colors">
-          <Plus size={15} /> New Goal
-        </button>
-      </div>
 
-      <AnimatePresence initial={false}>
-        {adding && (
-          <AddGoalForm
-            onAdd={g => { addGoal(g); setAdding(false) }}
-            onClose={() => setAdding(false)}
-          />
+        <AnimatePresence initial={false}>
+          {adding && (
+            <AddGoalForm
+              onAdd={g => { addGoal(g); setAdding(false) }}
+              onClose={() => setAdding(false)}
+            />
+          )}
+        </AnimatePresence>
+
+        {goals.length === 0 && !adding && (
+          <div className="text-center py-12 text-slate-300 dark:text-slate-600">
+            <p className="text-4xl mb-3">🎯</p>
+            <p className="text-sm font-medium">No goals yet — add your first savings goal.</p>
+          </div>
         )}
-      </AnimatePresence>
 
-      {goals.length === 0 && !adding && (
-        <div className="text-center py-16 text-slate-300 dark:text-slate-600">
-          <p className="text-4xl mb-3">🎯</p>
-          <p className="text-sm font-medium">No goals yet — add your first savings goal.</p>
-        </div>
-      )}
-
-      {active.length > 0 && (
-        <div className="space-y-4">
-          {active.map(g => (
-            <GoalCard key={g.id} goal={g} onUpdate={updateGoal} onDelete={deleteGoal} />
-          ))}
-        </div>
-      )}
-
-      {completed.length > 0 && (
-        <div>
-          <h2 className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 mb-3">Completed</h2>
+        {active.length > 0 && (
           <div className="space-y-4">
-            {completed.map(g => (
+            {active.map(g => (
               <GoalCard key={g.id} goal={g} onUpdate={updateGoal} onDelete={deleteGoal} />
             ))}
           </div>
+        )}
+
+        {completed.length > 0 && (
+          <div>
+            <h2 className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 mb-3">Completed</h2>
+            <div className="space-y-4">
+              {completed.map(g => (
+                <GoalCard key={g.id} goal={g} onUpdate={updateGoal} onDelete={deleteGoal} />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ── Trips & Events ── */}
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Trips & Events</h2>
+            <p className="text-sm text-slate-400 mt-0.5">Track expenses per event — won't affect your main balance</p>
+          </div>
+          <button onClick={() => setAddingBucket(v => !v)}
+            className="flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white transition-colors">
+            <Plus size={15} /> New Trip
+          </button>
         </div>
-      )}
+
+        <AnimatePresence initial={false}>
+          {addingBucket && (
+            <AddBucketForm
+              onAdd={b => { addBucket(b); setAddingBucket(false) }}
+              onClose={() => setAddingBucket(false)}
+            />
+          )}
+        </AnimatePresence>
+
+        {buckets.length === 0 && !addingBucket && (
+          <div className="text-center py-12 text-slate-300 dark:text-slate-600">
+            <p className="text-4xl mb-3">✈️</p>
+            <p className="text-sm font-medium">No trips yet — create one to track expenses.</p>
+          </div>
+        )}
+
+        <div className="space-y-4">
+          {buckets.map(b => (
+            <BucketCard
+              key={b.id}
+              bucket={b}
+              onDelete={deleteBucket}
+              onAddItem={addBucketItem}
+              onDeleteItem={deleteBucketItem}
+              onAddToTracker={handleAddToTracker}
+            />
+          ))}
+        </div>
+      </div>
     </div>
   )
 }

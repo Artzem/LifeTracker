@@ -30,10 +30,29 @@ export interface RecurringTransaction {
   appliedMonths: string[]  // ['2026-06', '2026-07', ...]
 }
 
+// Separate per-event expense tracking that doesn't affect main totals
+export interface BucketItem {
+  id: string
+  amount: number
+  note: string
+  date: string
+  addedToTracker: boolean
+}
+
+export interface BudgetBucket {
+  id: string
+  name: string
+  emoji: string
+  color: string
+  items: BucketItem[]
+  createdAt: string
+}
+
 export interface FinanceData {
   transactions: Transaction[]
   goals: FinanceGoal[]
   recurring: RecurringTransaction[]
+  buckets: BudgetBucket[]
   startingBalance: number
   startingBalanceDate: string | null
   monthlyIncome: number
@@ -92,7 +111,7 @@ function storageKey(userId: string): string {
 }
 
 const EMPTY: FinanceData = {
-  transactions: [], goals: [], recurring: [],
+  transactions: [], goals: [], recurring: [], buckets: [],
   startingBalance: 0, startingBalanceDate: null,
   monthlyIncome: 0, budgets: {},
 }
@@ -105,6 +124,7 @@ export function loadFinanceData(userId: string): FinanceData {
       transactions:        p.transactions        ?? [],
       goals:               p.goals               ?? [],
       recurring:           p.recurring           ?? [],
+      buckets:             p.buckets             ?? [],
       startingBalance:     p.startingBalance     ?? 0,
       startingBalanceDate: p.startingBalanceDate ?? null,
       monthlyIncome:       p.monthlyIncome       ?? 0,
@@ -192,6 +212,52 @@ export function applyRecurring(data: FinanceData, today: string): { data: Financ
   }
 
   return { data: next, changed }
+}
+
+// ── Buckets (trip/event expense tracking, separate from main totals) ──────────
+
+export function addBucket(data: FinanceData, bucket: Omit<BudgetBucket, 'id' | 'items' | 'createdAt'>): FinanceData {
+  const newBucket: BudgetBucket = { ...bucket, id: uid(), items: [], createdAt: new Date().toISOString().slice(0, 10) }
+  return { ...data, buckets: [...data.buckets, newBucket] }
+}
+
+export function deleteBucket(data: FinanceData, id: string): FinanceData {
+  return { ...data, buckets: data.buckets.filter(b => b.id !== id) }
+}
+
+export function updateBucket(data: FinanceData, id: string, patch: Partial<Pick<BudgetBucket, 'name' | 'emoji' | 'color'>>): FinanceData {
+  return { ...data, buckets: data.buckets.map(b => b.id === id ? { ...b, ...patch } : b) }
+}
+
+export function addBucketItem(data: FinanceData, bucketId: string, item: Omit<BucketItem, 'id' | 'addedToTracker'>): FinanceData {
+  return {
+    ...data,
+    buckets: data.buckets.map(b =>
+      b.id === bucketId
+        ? { ...b, items: [...b.items, { ...item, id: uid(), addedToTracker: false }] }
+        : b
+    ),
+  }
+}
+
+export function deleteBucketItem(data: FinanceData, bucketId: string, itemId: string): FinanceData {
+  return {
+    ...data,
+    buckets: data.buckets.map(b =>
+      b.id === bucketId ? { ...b, items: b.items.filter(i => i.id !== itemId) } : b
+    ),
+  }
+}
+
+export function markBucketItemAdded(data: FinanceData, bucketId: string, itemId: string): FinanceData {
+  return {
+    ...data,
+    buckets: data.buckets.map(b =>
+      b.id === bucketId
+        ? { ...b, items: b.items.map(i => i.id === itemId ? { ...i, addedToTracker: true } : i) }
+        : b
+    ),
+  }
 }
 
 // ── Setup ─────────────────────────────────────────────────────────────────────

@@ -6,13 +6,15 @@ import {
   addTransaction, deleteTransaction, editTransaction,
   addGoal, updateGoal, deleteGoal,
   addRecurring, deleteRecurring, editRecurring, applyRecurring,
+  addBucket, deleteBucket, updateBucket, addBucketItem, deleteBucketItem, markBucketItemAdded,
   setStartingBalance, setMonthlyIncome,
   type FinanceData, type Transaction, type FinanceGoal, type RecurringTransaction,
+  type BudgetBucket, type BucketItem,
 } from '@/services/financeService'
 import { kvGet, kvSet } from '@/lib/userKV'
 
 const EMPTY: FinanceData = {
-  transactions: [], goals: [], recurring: [],
+  transactions: [], goals: [], recurring: [], buckets: [],
   startingBalance: 0, startingBalanceDate: null,
   monthlyIncome: 0, budgets: {},
 }
@@ -65,6 +67,7 @@ export function useFinance() {
     transactions: data.transactions,
     goals: data.goals,
     recurring: data.recurring,
+    buckets: data.buckets ?? [],
     startingBalance: data.startingBalance,
     startingBalanceDate: data.startingBalanceDate,
     monthlyIncome: data.monthlyIncome,
@@ -85,6 +88,19 @@ export function useFinance() {
     deleteRecurring: (id: string) => persist(deleteRecurring(data, id)),
     editRecurring: (id: string, patch: Partial<Omit<RecurringTransaction, 'id' | 'appliedMonths'>>) =>
       persist(editRecurring(data, id, patch)),
+
+    addBucket: (b: Omit<BudgetBucket, 'id' | 'items' | 'createdAt'>) => persist(addBucket(data, b)),
+    deleteBucket: (id: string) => persist(deleteBucket(data, id)),
+    updateBucket: (id: string, patch: Partial<Pick<BudgetBucket, 'name' | 'emoji' | 'color'>>) =>
+      persist(updateBucket(data, id, patch)),
+    addBucketItem: (bucketId: string, item: Omit<BucketItem, 'id' | 'addedToTracker'>) =>
+      persist(addBucketItem(data, bucketId, item)),
+    deleteBucketItem: (bucketId: string, itemId: string) =>
+      persist(deleteBucketItem(data, bucketId, itemId)),
+    markBucketItemAdded: (bucketId: string, itemId: string, tx: Omit<Transaction, 'id'>) => {
+      const withTx = addTransaction(data, tx)
+      persist(markBucketItemAdded(withTx, bucketId, itemId))
+    },
 
     setupBalance: (amount: number, date: string) =>
       persist(setStartingBalance(data, amount, date)),
