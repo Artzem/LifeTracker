@@ -53,6 +53,8 @@ export interface FinanceData {
   goals: FinanceGoal[]
   recurring: RecurringTransaction[]
   buckets: BudgetBucket[]
+  incomeCategories: FinanceCategory[]
+  expenseCategories: FinanceCategory[]
   startingBalance: number
   startingBalanceDate: string | null
   monthlyIncome: number
@@ -61,18 +63,19 @@ export interface FinanceData {
 
 // ── Categories ────────────────────────────────────────────────────────────────
 
-export const INCOME_CATEGORIES = [
-  { value: 'Salary',      emoji: '💼' },
-  { value: 'Freelance',   emoji: '💻' },
-  { value: 'Realtor',     emoji: '🏠' },
-  { value: 'Side Hustle', emoji: '⚡' },
-  { value: 'Investment',  emoji: '📈' },
-  { value: 'Rental',      emoji: '🏘️' },
+export interface FinanceCategory {
+  value: string
+  emoji: string
+}
+
+export const DEFAULT_INCOME_CATEGORIES: FinanceCategory[] = [
+  { value: 'Work',        emoji: '💼' },
   { value: 'Gift',        emoji: '🎁' },
-  { value: 'Other',       emoji: '💸' },
+  { value: 'Selling',     emoji: '💰' },
+  { value: 'Tasteocracy', emoji: '🍽️' },
 ]
 
-export const EXPENSE_CATEGORIES = [
+export const DEFAULT_EXPENSE_CATEGORIES: FinanceCategory[] = [
   { value: 'Food',          emoji: '🍔' },
   { value: 'Subscriptions', emoji: '🔔' },
   { value: 'Car',           emoji: '🚗' },
@@ -82,13 +85,22 @@ export const EXPENSE_CATEGORIES = [
   { value: 'ETC',           emoji: '📦' },
 ]
 
+// Aliases kept for places not yet updated
+export const INCOME_CATEGORIES = DEFAULT_INCOME_CATEGORIES
+export const EXPENSE_CATEGORIES = DEFAULT_EXPENSE_CATEGORIES
+
 export const GOAL_COLORS = [
   '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b',
   '#ef4444', '#ec4899', '#6366f1', '#14b8a6',
 ]
 
-export function categoryEmoji(type: TransactionType, category: string): string {
-  const list = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
+export function categoryEmoji(
+  type: TransactionType,
+  category: string,
+  incomeCats: FinanceCategory[] = DEFAULT_INCOME_CATEGORIES,
+  expenseCats: FinanceCategory[] = DEFAULT_EXPENSE_CATEGORIES,
+): string {
+  const list = type === 'income' ? incomeCats : expenseCats
   return list.find(c => c.value === category)?.emoji ?? (type === 'income' ? '💸' : '💳')
 }
 
@@ -112,6 +124,8 @@ function storageKey(userId: string): string {
 
 const EMPTY: FinanceData = {
   transactions: [], goals: [], recurring: [], buckets: [],
+  incomeCategories: DEFAULT_INCOME_CATEGORIES,
+  expenseCategories: DEFAULT_EXPENSE_CATEGORIES,
   startingBalance: 0, startingBalanceDate: null,
   monthlyIncome: 0, budgets: {},
 }
@@ -125,6 +139,8 @@ export function loadFinanceData(userId: string): FinanceData {
       goals:               p.goals               ?? [],
       recurring:           p.recurring           ?? [],
       buckets:             p.buckets             ?? [],
+      incomeCategories:    p.incomeCategories    ?? DEFAULT_INCOME_CATEGORIES,
+      expenseCategories:   p.expenseCategories   ?? DEFAULT_EXPENSE_CATEGORIES,
       startingBalance:     p.startingBalance     ?? 0,
       startingBalanceDate: p.startingBalanceDate ?? null,
       monthlyIncome:       p.monthlyIncome       ?? 0,
@@ -258,6 +274,19 @@ export function markBucketItemAdded(data: FinanceData, bucketId: string, itemId:
         : b
     ),
   }
+}
+
+// ── User-defined categories ───────────────────────────────────────────────────
+
+export function addFinanceCategory(data: FinanceData, type: TransactionType, cat: FinanceCategory): FinanceData {
+  const key = type === 'income' ? 'incomeCategories' : 'expenseCategories'
+  if (data[key].some(c => c.value.toLowerCase() === cat.value.toLowerCase())) return data
+  return { ...data, [key]: [...data[key], cat] }
+}
+
+export function removeFinanceCategory(data: FinanceData, type: TransactionType, value: string): FinanceData {
+  const key = type === 'income' ? 'incomeCategories' : 'expenseCategories'
+  return { ...data, [key]: data[key].filter(c => c.value !== value) }
 }
 
 // ── Setup ─────────────────────────────────────────────────────────────────────

@@ -3,8 +3,8 @@ import { format, startOfMonth, endOfMonth, parseISO } from 'date-fns'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useFinance } from '@/hooks/useFinance'
 import {
-  INCOME_CATEGORIES, EXPENSE_CATEGORIES, categoryEmoji, fmt, monthKey,
-  type Transaction, type TransactionType,
+  categoryEmoji, fmt, monthKey,
+  type Transaction, type TransactionType, type FinanceCategory,
 } from '@/services/financeService'
 import { Plus, X, ChevronLeft, ChevronRight, Trash2, Pencil, Check } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
@@ -12,21 +12,23 @@ import { cn } from '@/utils/helpers'
 // ── Add form ──────────────────────────────────────────────────────────────────
 
 const AddForm: React.FC<{
+  incomeCats: FinanceCategory[]
+  expenseCats: FinanceCategory[]
   onAdd: (tx: Omit<Transaction, 'id'>) => void
   onClose: () => void
-}> = ({ onAdd, onClose }) => {
+}> = ({ incomeCats, expenseCats, onAdd, onClose }) => {
   const today = format(new Date(), 'yyyy-MM-dd')
   const [type, setType]         = useState<TransactionType>('expense')
   const [amount, setAmount]     = useState('')
-  const [category, setCategory] = useState(EXPENSE_CATEGORIES[0].value)
+  const [category, setCategory] = useState(expenseCats[0]?.value ?? '')
   const [date, setDate]         = useState(today)
   const [note, setNote]         = useState('')
 
-  const cats = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
+  const cats = type === 'income' ? incomeCats : expenseCats
 
   const handleTypeSwitch = (t: TransactionType) => {
     setType(t)
-    setCategory(t === 'income' ? INCOME_CATEGORIES[0].value : EXPENSE_CATEGORIES[0].value)
+    setCategory(t === 'income' ? (incomeCats[0]?.value ?? '') : (expenseCats[0]?.value ?? ''))
   }
 
   const submit = (e: React.FormEvent) => {
@@ -117,15 +119,17 @@ const AddForm: React.FC<{
 
 const TxRow: React.FC<{
   tx: Transaction
+  incomeCats: FinanceCategory[]
+  expenseCats: FinanceCategory[]
   onDelete: (id: string) => void
   onEdit: (id: string, patch: Partial<Omit<Transaction, 'id'>>) => void
-}> = ({ tx, onDelete, onEdit }) => {
+}> = ({ tx, incomeCats, expenseCats, onDelete, onEdit }) => {
   const [editing, setEditing] = useState(false)
   const [amount, setAmount]   = useState(String(tx.amount))
   const [category, setCategory] = useState(tx.category)
   const [note, setNote]       = useState(tx.note)
   const [date, setDate]       = useState(tx.date)
-  const cats = tx.type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
+  const cats = tx.type === 'income' ? incomeCats : expenseCats
 
   const save = () => {
     onEdit(tx.id, { amount: parseFloat(amount) || tx.amount, category, note, date })
@@ -174,7 +178,7 @@ const TxRow: React.FC<{
       className="group flex items-center gap-3 py-3 border-b border-slate-100 dark:border-slate-800/60 last:border-0"
     >
       <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-lg flex-shrink-0">
-        {categoryEmoji(tx.type, tx.category)}
+        {categoryEmoji(tx.type, tx.category, incomeCats, expenseCats)}
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
@@ -205,7 +209,7 @@ const TxRow: React.FC<{
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export const Transactions: React.FC = () => {
-  const { transactions, addTransaction, deleteTransaction, editTransaction } = useFinance()
+  const { transactions, addTransaction, deleteTransaction, editTransaction, incomeCategories, expenseCategories } = useFinance()
   const [adding, setAdding] = useState(false)
   const [filterType, setFilterType] = useState<'all' | TransactionType>('all')
 
@@ -245,6 +249,8 @@ export const Transactions: React.FC = () => {
       <AnimatePresence initial={false}>
         {adding && (
           <AddForm
+            incomeCats={incomeCategories}
+            expenseCats={expenseCategories}
             onAdd={tx => { addTransaction(tx); setAdding(false) }}
             onClose={() => setAdding(false)}
           />
@@ -288,7 +294,7 @@ export const Transactions: React.FC = () => {
         ) : (
           <AnimatePresence initial={false}>
             {filtered.map(tx => (
-              <TxRow key={tx.id} tx={tx} onDelete={deleteTransaction} onEdit={editTransaction} />
+              <TxRow key={tx.id} tx={tx} incomeCats={incomeCategories} expenseCats={expenseCategories} onDelete={deleteTransaction} onEdit={editTransaction} />
             ))}
           </AnimatePresence>
         )}

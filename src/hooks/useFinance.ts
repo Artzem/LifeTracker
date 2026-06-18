@@ -7,14 +7,18 @@ import {
   addGoal, updateGoal, deleteGoal,
   addRecurring, deleteRecurring, editRecurring, applyRecurring,
   addBucket, deleteBucket, updateBucket, addBucketItem, deleteBucketItem, markBucketItemAdded,
+  addFinanceCategory, removeFinanceCategory,
   setStartingBalance, setMonthlyIncome,
+  DEFAULT_INCOME_CATEGORIES, DEFAULT_EXPENSE_CATEGORIES,
   type FinanceData, type Transaction, type FinanceGoal, type RecurringTransaction,
-  type BudgetBucket, type BucketItem,
+  type BudgetBucket, type BucketItem, type FinanceCategory, type TransactionType,
 } from '@/services/financeService'
 import { kvGet, kvSet } from '@/lib/userKV'
 
 const EMPTY: FinanceData = {
   transactions: [], goals: [], recurring: [], buckets: [],
+  incomeCategories: DEFAULT_INCOME_CATEGORIES,
+  expenseCategories: DEFAULT_EXPENSE_CATEGORIES,
   startingBalance: 0, startingBalanceDate: null,
   monthlyIncome: 0, budgets: {},
 }
@@ -36,7 +40,12 @@ export function useFinance() {
       let finData = await kvGet<FinanceData | null>(user!.id, 'finance', null)
 
       // Normalize fields added after initial release (backwards compat)
-      if (finData) finData = { ...finData, buckets: finData.buckets ?? [] }
+      if (finData) finData = {
+        ...finData,
+        buckets:          finData.buckets          ?? [],
+        incomeCategories: finData.incomeCategories  ?? DEFAULT_INCOME_CATEGORIES,
+        expenseCategories: finData.expenseCategories ?? DEFAULT_EXPENSE_CATEGORIES,
+      }
 
       if (!finData) {
         // Migrate from localStorage if anything is there
@@ -71,6 +80,8 @@ export function useFinance() {
     goals: data.goals,
     recurring: data.recurring,
     buckets: data.buckets ?? [],
+    incomeCategories: data.incomeCategories ?? DEFAULT_INCOME_CATEGORIES,
+    expenseCategories: data.expenseCategories ?? DEFAULT_EXPENSE_CATEGORIES,
     startingBalance: data.startingBalance,
     startingBalanceDate: data.startingBalanceDate,
     monthlyIncome: data.monthlyIncome,
@@ -104,6 +115,11 @@ export function useFinance() {
       const withTx = addTransaction(data, tx)
       persist(markBucketItemAdded(withTx, bucketId, itemId))
     },
+
+    addCategory: (type: TransactionType, cat: FinanceCategory) =>
+      persist(addFinanceCategory(data, type, cat)),
+    removeCategory: (type: TransactionType, value: string) =>
+      persist(removeFinanceCategory(data, type, value)),
 
     setupBalance: (amount: number, date: string) =>
       persist(setStartingBalance(data, amount, date)),

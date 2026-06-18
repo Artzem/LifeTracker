@@ -8,8 +8,7 @@ import { useFinance } from '@/hooks/useFinance'
 import {
   monthlyTotals, spendingByCategory,
   last6MonthsData, categoryEmoji, fmt, fmtDecimal, monthKey,
-  INCOME_CATEGORIES, EXPENSE_CATEGORIES,
-  type Transaction, type TransactionType, type RecurringTransaction,
+  type Transaction, type TransactionType, type RecurringTransaction, type FinanceCategory,
 } from '@/services/financeService'
 import { TrendingUp, TrendingDown, Plus, X, ArrowRight, Trash2, RotateCw, Pencil, Check, ChevronLeft } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
@@ -19,25 +18,27 @@ import { NavLink } from 'react-router-dom'
 
 const QuickAdd: React.FC<{
   defaultType: TransactionType
+  incomeCats: FinanceCategory[]
+  expenseCats: FinanceCategory[]
   onAdd: (tx: Omit<Transaction, 'id'>) => void
   onAddRecurring: (r: Omit<RecurringTransaction, 'id' | 'appliedMonths'>) => void
   onClose: () => void
-}> = ({ defaultType, onAdd, onAddRecurring, onClose }) => {
+}> = ({ defaultType, incomeCats, expenseCats, onAdd, onAddRecurring, onClose }) => {
   const today = format(new Date(), 'yyyy-MM-dd')
   const [type, setType]       = useState<TransactionType>(defaultType)
   const [amount, setAmount]   = useState('')
   const [category, setCategory] = useState(
-    defaultType === 'income' ? INCOME_CATEGORIES[0].value : EXPENSE_CATEGORIES[0].value
+    defaultType === 'income' ? (incomeCats[0]?.value ?? '') : (expenseCats[0]?.value ?? '')
   )
   const [note, setNote]       = useState('')
   const [date, setDate]       = useState(today)
   const [recurring, setRecurring] = useState(false)
 
-  const cats = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES
+  const cats = type === 'income' ? incomeCats : expenseCats
 
   const switchType = (t: TransactionType) => {
     setType(t)
-    setCategory(t === 'income' ? INCOME_CATEGORIES[0].value : EXPENSE_CATEGORIES[0].value)
+    setCategory(t === 'income' ? (incomeCats[0]?.value ?? '') : (expenseCats[0]?.value ?? ''))
   }
 
   const submit = (e: React.FormEvent) => {
@@ -365,18 +366,120 @@ const CategoryDetail: React.FC<{
   )
 }
 
+// ── Manage categories slide-over ──────────────────────────────────────────────
+
+const EMOJI_OPTIONS = [
+  '💼','🎁','💰','🍽️','💻','🏠','📈','⚡','🛍️','🎸',
+  '🍔','🔔','🚗','👕','🏢','📦','✈️','🏋️','🎮','💊',
+  '🎭','🏆','🤝','🎓','🏄','🎯','🛒','🏕️','🎊','💸',
+]
+
+const ManageCategories: React.FC<{
+  incomeCategories: FinanceCategory[]
+  expenseCategories: FinanceCategory[]
+  onAdd: (type: TransactionType, cat: FinanceCategory) => void
+  onRemove: (type: TransactionType, value: string) => void
+  onClose: () => void
+}> = ({ incomeCategories, expenseCategories, onAdd, onRemove, onClose }) => {
+  const [tab, setTab]       = useState<TransactionType>('income')
+  const [newName, setNewName] = useState('')
+  const [newEmoji, setNewEmoji] = useState('💼')
+
+  const cats = tab === 'income' ? incomeCategories : expenseCategories
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newName.trim()) return
+    onAdd(tab, { value: newName.trim(), emoji: newEmoji })
+    setNewName('')
+  }
+
+  return (
+    <motion.div
+      initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
+      transition={{ type: 'spring', damping: 28, stiffness: 260 }}
+      className="absolute inset-0 bg-slate-50 dark:bg-slate-950 z-20 overflow-y-auto"
+    >
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <button onClick={onClose}
+          className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-medium transition-colors">
+          <ChevronLeft size={16} /> Back
+        </button>
+
+        <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100">Manage Categories</h1>
+
+        <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1 w-fit">
+          {(['income', 'expense'] as const).map(t => (
+            <button key={t} onClick={() => setTab(t)}
+              className={cn('px-4 py-2 rounded-lg text-sm font-semibold capitalize transition-all',
+                tab === t
+                  ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300')}>
+              {t}
+            </button>
+          ))}
+        </div>
+
+        {/* Category list */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 overflow-hidden">
+          {cats.length === 0 ? (
+            <p className="text-sm text-slate-400 text-center py-8">No categories yet</p>
+          ) : cats.map(cat => (
+            <div key={cat.value} className="flex items-center gap-3 px-5 py-3.5 group border-b border-slate-50 dark:border-slate-800/60 last:border-0">
+              <span className="text-xl">{cat.emoji}</span>
+              <span className="flex-1 text-sm font-medium text-slate-700 dark:text-slate-300">{cat.value}</span>
+              {cats.length > 1 && (
+                <button onClick={() => onRemove(tab, cat.value)}
+                  className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-lg text-slate-300 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30">
+                  <Trash2 size={13} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Add new */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 space-y-4">
+          <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Add {tab} category</p>
+          <div className="flex flex-wrap gap-1.5">
+            {EMOJI_OPTIONS.map(e => (
+              <button key={e} type="button" onClick={() => setNewEmoji(e)}
+                className={cn('w-9 h-9 rounded-lg text-xl flex items-center justify-center transition-all',
+                  newEmoji === e ? 'bg-violet-100 dark:bg-violet-900/40 ring-2 ring-violet-400' : 'hover:bg-slate-100 dark:hover:bg-slate-800')}>
+                {e}
+              </button>
+            ))}
+          </div>
+          <form onSubmit={submit} className="flex gap-2">
+            <input type="text" placeholder="Category name"
+              value={newName} onChange={e => setNewName(e.target.value)}
+              className="flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400 placeholder:text-slate-300 dark:placeholder:text-slate-600" />
+            <button type="submit"
+              className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold transition-colors">
+              Add
+            </button>
+          </form>
+        </div>
+      </div>
+    </motion.div>
+  )
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export const FinanceOverview: React.FC = () => {
   const {
     transactions, recurring, startingBalance, startingBalanceDate,
-    budgets, addTransaction, deleteTransaction, editTransaction, addRecurring, deleteRecurring, setupBalance,
+    budgets, incomeCategories, expenseCategories,
+    addTransaction, deleteTransaction, editTransaction,
+    addRecurring, deleteRecurring, addCategory, removeCategory, setupBalance,
   } = useFinance()
 
-  const [quickAdd, setQuickAdd]             = useState<TransactionType | null>(null)
-  const [editingBalance, setEditingBalance] = useState(false)
-  const [balanceInput, setBalanceInput]     = useState('')
+  const [quickAdd, setQuickAdd]                 = useState<TransactionType | null>(null)
+  const [editingBalance, setEditingBalance]     = useState(false)
+  const [balanceInput, setBalanceInput]         = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
+  const [managingCategories, setManagingCategories] = useState(false)
 
   const today      = format(new Date(), 'yyyy-MM')
   const todayFull  = format(new Date(), 'yyyy-MM-dd')
@@ -415,6 +518,15 @@ export const FinanceOverview: React.FC = () => {
           onDelete={deleteTransaction}
           onEdit={editTransaction}
           onAdd={tx => { addTransaction(tx) }}
+        />
+      )}
+      {managingCategories && (
+        <ManageCategories
+          incomeCategories={incomeCategories}
+          expenseCategories={expenseCategories}
+          onAdd={addCategory}
+          onRemove={removeCategory}
+          onClose={() => setManagingCategories(false)}
         />
       )}
     </AnimatePresence>
@@ -514,6 +626,10 @@ export const FinanceOverview: React.FC = () => {
             <Plus size={16} /> Add Expense
           </button>
         </div>
+        <button onClick={() => setManagingCategories(true)}
+          className="text-[11px] text-slate-500 hover:text-slate-300 transition-colors mt-1 self-start">
+          ⚙ Manage categories
+        </button>
       </div>
 
       {/* Quick-add form */}
@@ -522,6 +638,8 @@ export const FinanceOverview: React.FC = () => {
           <QuickAdd
             key={quickAdd}
             defaultType={quickAdd}
+            incomeCats={incomeCategories}
+            expenseCats={expenseCategories}
             onAdd={handleQuickAdd}
             onAddRecurring={r => { addRecurring(r); setQuickAdd(null) }}
             onClose={() => setQuickAdd(null)}
@@ -543,7 +661,7 @@ export const FinanceOverview: React.FC = () => {
               return (
                 <div key={r.id} className="flex items-center gap-3 py-2 border-b border-slate-100 dark:border-slate-800/60 last:border-0 group">
                   <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-sm flex-shrink-0">
-                    {categoryEmoji(r.type, r.category)}
+                    {categoryEmoji(r.type, r.category, incomeCategories, expenseCategories)}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">{r.note || r.category}</p>
@@ -578,7 +696,7 @@ export const FinanceOverview: React.FC = () => {
             <span className="text-[10px] font-semibold text-violet-500 bg-violet-50 dark:bg-violet-950/30 px-2 py-1 rounded-full">{monthLabel}</span>
           </div>
           <div className="space-y-3">
-            {EXPENSE_CATEGORIES.map(cat => {
+            {expenseCategories.map(cat => {
               const budget  = budgets[cat.value] ?? 0
               const spent   = categories.find(c => c.category === cat.value)?.amount ?? 0
               const pct     = budget > 0 ? Math.min(100, (spent / budget) * 100) : 0
@@ -639,7 +757,7 @@ export const FinanceOverview: React.FC = () => {
                       <button key={category} onClick={() => setSelectedCategory(category)}
                         className="w-full text-left group/cat hover:bg-slate-50 dark:hover:bg-slate-800/50 -mx-2 px-2 py-1 rounded-lg transition-colors">
                         <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs text-slate-600 dark:text-slate-400 group-hover/cat:text-slate-800 dark:group-hover/cat:text-slate-200 transition-colors">{categoryEmoji('expense', category)} {category}</span>
+                          <span className="text-xs text-slate-600 dark:text-slate-400 group-hover/cat:text-slate-800 dark:group-hover/cat:text-slate-200 transition-colors">{categoryEmoji('expense', category, incomeCategories, expenseCategories)} {category}</span>
                           <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 group-hover/cat:text-rose-500 transition-colors">{fmt(amount)}</span>
                         </div>
                         <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -671,7 +789,7 @@ export const FinanceOverview: React.FC = () => {
           recent.map(tx => (
             <div key={tx.id} className="flex items-center gap-3 py-2.5 border-b border-slate-100 dark:border-slate-800/60 last:border-0">
               <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-base flex-shrink-0">
-                {categoryEmoji(tx.type, tx.category)}
+                {categoryEmoji(tx.type, tx.category, incomeCategories, expenseCategories)}
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">{tx.note || tx.category}</p>
