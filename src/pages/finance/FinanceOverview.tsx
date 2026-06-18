@@ -11,7 +11,7 @@ import {
   INCOME_CATEGORIES, EXPENSE_CATEGORIES,
   type Transaction, type TransactionType, type RecurringTransaction,
 } from '@/services/financeService'
-import { TrendingUp, TrendingDown, Plus, X, ArrowRight, Trash2, RotateCw, Pencil, Check } from '@/components/ui/Icons'
+import { TrendingUp, TrendingDown, Plus, X, ArrowRight, Trash2, RotateCw, Pencil, Check, ChevronLeft } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
 import { NavLink } from 'react-router-dom'
 
@@ -183,17 +183,200 @@ const ChartTooltip = ({ active, payload, label }: any) => {
   )
 }
 
+// ── Category detail slide-over ────────────────────────────────────────────────
+
+const CategoryDetail: React.FC<{
+  category: string
+  month: string
+  transactions: Transaction[]
+  onClose: () => void
+  onDelete: (id: string) => void
+  onEdit: (id: string, patch: Partial<Omit<Transaction, 'id'>>) => void
+  onAdd: (tx: Omit<Transaction, 'id'>) => void
+}> = ({ category, month, transactions, onClose, onDelete, onEdit, onAdd }) => {
+  const items = transactions
+    .filter(t => t.category === category && monthKey(t.date) === month)
+    .sort((a, b) => b.date.localeCompare(a.date))
+
+  const total = items.reduce((s, t) => s + t.amount, 0)
+
+  const [editingId, setEditingId]   = useState<string | null>(null)
+  const [editAmount, setEditAmount] = useState('')
+  const [editNote, setEditNote]     = useState('')
+  const [editDate, setEditDate]     = useState('')
+
+  const [adding, setAdding]     = useState(false)
+  const [addAmount, setAddAmount] = useState('')
+  const [addNote, setAddNote]   = useState('')
+  const [addDate, setAddDate]   = useState(format(new Date(), 'yyyy-MM-dd'))
+
+  const openEdit = (tx: Transaction) => {
+    setEditingId(tx.id)
+    setEditAmount(tx.amount.toString())
+    setEditNote(tx.note)
+    setEditDate(tx.date)
+  }
+
+  const saveEdit = () => {
+    if (!editingId) return
+    const n = parseFloat(editAmount)
+    if (!n || n <= 0) return
+    onEdit(editingId, { amount: n, note: editNote.trim(), date: editDate })
+    setEditingId(null)
+  }
+
+  const handleAdd = (e: React.FormEvent) => {
+    e.preventDefault()
+    const n = parseFloat(addAmount)
+    if (!n || n <= 0) return
+    onAdd({ type: 'expense', amount: n, category, note: addNote.trim(), date: addDate })
+    setAddAmount('')
+    setAddNote('')
+    setAdding(false)
+  }
+
+  const emoji = categoryEmoji('expense', category)
+
+  return (
+    <motion.div
+      initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
+      transition={{ type: 'spring', damping: 28, stiffness: 260 }}
+      className="absolute inset-0 bg-slate-50 dark:bg-slate-950 z-20 overflow-y-auto"
+    >
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+        {/* Header */}
+        <div className="flex items-center gap-3">
+          <button onClick={onClose}
+            className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-medium transition-colors">
+            <ChevronLeft size={16} /> Back
+          </button>
+        </div>
+
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-950/30 flex items-center justify-center text-3xl">
+            {emoji}
+          </div>
+          <div>
+            <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100">{category}</h1>
+            <p className="text-sm text-slate-400 mt-0.5">
+              {fmt(total)} spent · {items.length} transaction{items.length !== 1 ? 's' : ''} this month
+            </p>
+          </div>
+        </div>
+
+        {/* Add expense button */}
+        {!adding && (
+          <button onClick={() => setAdding(true)}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-semibold transition-colors">
+            <Plus size={14} /> Add Expense
+          </button>
+        )}
+
+        {/* Add form */}
+        <AnimatePresence>
+          {adding && (
+            <motion.form
+              initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
+              onSubmit={handleAdd}
+              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-4 space-y-3"
+            >
+              <p className="text-xs font-bold uppercase tracking-widest text-slate-400">{emoji} Add to {category}</p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="relative flex-1">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">$</span>
+                  <input autoFocus type="number" min="0" step="0.01" placeholder="0.00"
+                    value={addAmount} onChange={e => setAddAmount(e.target.value)}
+                    className="w-full pl-7 pr-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-rose-400" />
+                </div>
+                <input type="text" placeholder="Note (optional)"
+                  value={addNote} onChange={e => setAddNote(e.target.value)}
+                  className="flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-rose-400 placeholder:text-slate-300" />
+                <input type="date" value={addDate} onChange={e => setAddDate(e.target.value)}
+                  className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-sm outline-none border border-slate-200 dark:border-slate-700" />
+              </div>
+              <div className="flex gap-2">
+                <button type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-bold transition-colors">Add</button>
+                <button type="button" onClick={() => setAdding(false)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-sm transition-colors hover:bg-slate-200 dark:hover:bg-slate-700">Cancel</button>
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
+
+        {/* Transaction list */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/60">
+          {items.length === 0 ? (
+            <p className="text-sm text-slate-400 text-center py-10">No expenses in {category} this month.</p>
+          ) : (
+            items.map(tx => (
+              <div key={tx.id} className="group px-5 py-3">
+                {editingId === tx.id ? (
+                  <div className="flex flex-col sm:flex-row gap-2 py-1">
+                    <div className="relative w-32 flex-shrink-0">
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-sm">$</span>
+                      <input autoFocus type="number" min="0" step="0.01"
+                        value={editAmount} onChange={e => setEditAmount(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditingId(null) }}
+                        className="w-full pl-6 pr-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400" />
+                    </div>
+                    <input type="text" placeholder="Note"
+                      value={editNote} onChange={e => setEditNote(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditingId(null) }}
+                      className="flex-1 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400 placeholder:text-slate-300" />
+                    <input type="date" value={editDate} onChange={e => setEditDate(e.target.value)}
+                      className="px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-sm outline-none border border-slate-200 dark:border-slate-700" />
+                    <button type="button" onClick={saveEdit}
+                      className="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-semibold hover:bg-violet-700 flex-shrink-0">
+                      <Check size={13} />
+                    </button>
+                    <button type="button" onClick={() => setEditingId(null)}
+                      className="px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-600 flex-shrink-0">
+                      <X size={13} />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">{tx.note || category}</p>
+                      <p className="text-[11px] text-slate-400">{format(new Date(tx.date + 'T12:00:00'), 'MMM d, yyyy')}</p>
+                    </div>
+                    <span className="text-sm font-bold tabular-nums text-rose-500 dark:text-rose-400">
+                      −{fmtDecimal(tx.amount)}
+                    </span>
+                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button onClick={() => openEdit(tx)}
+                        className="p-1.5 rounded-lg text-slate-300 hover:text-violet-500 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors">
+                        <Pencil size={12} />
+                      </button>
+                      <button onClick={() => onDelete(tx.id)}
+                        className="p-1.5 rounded-lg text-slate-300 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors">
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </motion.div>
+  )
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export const FinanceOverview: React.FC = () => {
   const {
     transactions, recurring, startingBalance, startingBalanceDate,
-    budgets, addTransaction, addRecurring, deleteRecurring, setupBalance,
+    budgets, addTransaction, deleteTransaction, editTransaction, addRecurring, deleteRecurring, setupBalance,
   } = useFinance()
 
-  const [quickAdd, setQuickAdd]         = useState<TransactionType | null>(null)
+  const [quickAdd, setQuickAdd]             = useState<TransactionType | null>(null)
   const [editingBalance, setEditingBalance] = useState(false)
   const [balanceInput, setBalanceInput]     = useState('')
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
 
   const today      = format(new Date(), 'yyyy-MM')
   const todayFull  = format(new Date(), 'yyyy-MM-dd')
@@ -221,6 +404,20 @@ export const FinanceOverview: React.FC = () => {
   }
 
   return (
+    <div className="relative overflow-hidden">
+    <AnimatePresence>
+      {selectedCategory && (
+        <CategoryDetail
+          category={selectedCategory}
+          month={today}
+          transactions={transactions}
+          onClose={() => setSelectedCategory(null)}
+          onDelete={deleteTransaction}
+          onEdit={editTransaction}
+          onAdd={tx => { addTransaction(tx) }}
+        />
+      )}
+    </AnimatePresence>
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 sm:py-8 space-y-4 sm:space-y-6">
 
       {/* Setup card — shown if never configured */}
@@ -439,15 +636,16 @@ export const FinanceOverview: React.FC = () => {
                   {categories.slice(0, 5).map(({ category, amount }) => {
                     const pct = monthly.expense > 0 ? (amount / monthly.expense) * 100 : 0
                     return (
-                      <div key={category}>
+                      <button key={category} onClick={() => setSelectedCategory(category)}
+                        className="w-full text-left group/cat hover:bg-slate-50 dark:hover:bg-slate-800/50 -mx-2 px-2 py-1 rounded-lg transition-colors">
                         <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs text-slate-600 dark:text-slate-400">{categoryEmoji('expense', category)} {category}</span>
-                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{fmt(amount)}</span>
+                          <span className="text-xs text-slate-600 dark:text-slate-400 group-hover/cat:text-slate-800 dark:group-hover/cat:text-slate-200 transition-colors">{categoryEmoji('expense', category)} {category}</span>
+                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 group-hover/cat:text-rose-500 transition-colors">{fmt(amount)}</span>
                         </div>
                         <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div className="h-full bg-rose-400 dark:bg-rose-500 rounded-full" style={{ width: `${pct}%` }} />
                         </div>
-                      </div>
+                      </button>
                     )
                   })}
                 </div>
@@ -487,6 +685,7 @@ export const FinanceOverview: React.FC = () => {
         )}
       </div>
 
+    </div>
     </div>
   )
 }
