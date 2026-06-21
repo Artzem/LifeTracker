@@ -524,8 +524,10 @@ export const CSS_REVIEW_LIST: ReactTopic[] = [
 // Index of 'CSS Text' in CSS_REVIEW_LIST (0=Box Model, 1=Outline, 2=Text)
 const CSS_TEXT_IDX = 2
 
+const RENDER_LISTS_IDX = REACT_CURRICULUM.findIndex(t => t.id === 'render-lists')
+
 export function getDefaultState(): ReactState {
-  return { stateVersion: 2, topicIdx: REACT_CURRICULUM.length - 1, cssReviewIdx: CSS_TEXT_IDX, history: [], lastSessionDate: null, consecutiveSkips: 0 }
+  return { stateVersion: 2, topicIdx: Math.max(0, RENDER_LISTS_IDX), cssReviewIdx: CSS_TEXT_IDX, history: [], lastSessionDate: null, consecutiveSkips: 0 }
 }
 
 // Migrate state saved before the curriculum split (React + CSS were one combined list).
@@ -542,12 +544,12 @@ export function migrateState(raw: ReactState & { cssReviewIdx?: number }): React
     const newHistory = (raw.history ?? [])
       .filter(r => r.topicIdx >= OLD_CSS_COUNT)
       .map(r => ({ ...r, topicIdx: r.topicIdx - OLD_CSS_COUNT }))
-    return { ...raw, stateVersion: 2, topicIdx: REACT_CURRICULUM.length - 1, cssReviewIdx: CSS_TEXT_IDX, history: newHistory }
+    return { ...raw, stateVersion: 2, topicIdx: Math.max(0, RENDER_LISTS_IDX), cssReviewIdx: CSS_TEXT_IDX, history: newHistory }
   }
 
   // Already at v1 migrated but not yet v2: jump to stopwatch + CSS Text start
   if ((raw.stateVersion ?? 1) < 2) {
-    return { ...raw, stateVersion: 2, topicIdx: REACT_CURRICULUM.length - 1, cssReviewIdx: CSS_TEXT_IDX }
+    return { ...raw, stateVersion: 2, topicIdx: Math.max(0, RENDER_LISTS_IDX), cssReviewIdx: CSS_TEXT_IDX }
   }
 
   return raw as ReactState
