@@ -527,7 +527,7 @@ const CSS_TEXT_IDX = 2
 const RENDER_LISTS_IDX = REACT_CURRICULUM.findIndex(t => t.id === 'render-lists')
 
 export function getDefaultState(): ReactState {
-  return { stateVersion: 2, topicIdx: Math.max(0, RENDER_LISTS_IDX), cssReviewIdx: CSS_TEXT_IDX, history: [], lastSessionDate: null, consecutiveSkips: 0 }
+  return { stateVersion: 3, topicIdx: Math.max(0, RENDER_LISTS_IDX), cssReviewIdx: CSS_TEXT_IDX, history: [], lastSessionDate: null, consecutiveSkips: 0 }
 }
 
 // Migrate state saved before the curriculum split (React + CSS were one combined list).
@@ -535,21 +535,18 @@ export function getDefaultState(): ReactState {
 const OLD_CSS_COUNT = 23
 
 export function migrateState(raw: ReactState & { cssReviewIdx?: number }): ReactState {
-  // V1 → V2: split old combined curriculum + jump to stopwatch + CSS Text
+  // V1 → V3: split old combined curriculum + jump to render-lists + CSS Text
   if (raw.cssReviewIdx === undefined) {
     const oldIdx = raw.topicIdx ?? 0
-    const newTopicIdx = oldIdx >= OLD_CSS_COUNT
-      ? Math.min(oldIdx - OLD_CSS_COUNT, REACT_CURRICULUM.length - 1)
-      : 0
     const newHistory = (raw.history ?? [])
       .filter(r => r.topicIdx >= OLD_CSS_COUNT)
       .map(r => ({ ...r, topicIdx: r.topicIdx - OLD_CSS_COUNT }))
-    return { ...raw, stateVersion: 2, topicIdx: Math.max(0, RENDER_LISTS_IDX), cssReviewIdx: CSS_TEXT_IDX, history: newHistory }
+    return { ...raw, stateVersion: 3, topicIdx: Math.max(0, RENDER_LISTS_IDX), cssReviewIdx: CSS_TEXT_IDX, history: newHistory }
   }
 
-  // Already at v1 migrated but not yet v2: jump to stopwatch + CSS Text start
-  if ((raw.stateVersion ?? 1) < 2) {
-    return { ...raw, stateVersion: 2, topicIdx: Math.max(0, RENDER_LISTS_IDX), cssReviewIdx: CSS_TEXT_IDX }
+  // V2 → V3: fix topicIdx that was incorrectly set to stopwatch app
+  if ((raw.stateVersion ?? 1) < 3) {
+    return { ...raw, stateVersion: 3, topicIdx: Math.max(0, RENDER_LISTS_IDX), cssReviewIdx: CSS_TEXT_IDX }
   }
 
   return raw as ReactState
