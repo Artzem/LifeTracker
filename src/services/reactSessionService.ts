@@ -21,6 +21,7 @@ export interface TopicRecord {
 }
 
 export interface ReactState {
+  stateVersion?: number
   topicIdx: number
   cssReviewIdx: number
   history: TopicRecord[]
@@ -520,8 +521,11 @@ export const CSS_REVIEW_LIST: ReactTopic[] = [
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
+// Index of 'CSS Text' in CSS_REVIEW_LIST (0=Box Model, 1=Outline, 2=Text)
+const CSS_TEXT_IDX = 2
+
 export function getDefaultState(): ReactState {
-  return { topicIdx: 0, cssReviewIdx: 0, history: [], lastSessionDate: null, consecutiveSkips: 0 }
+  return { stateVersion: 2, topicIdx: REACT_CURRICULUM.length - 1, cssReviewIdx: CSS_TEXT_IDX, history: [], lastSessionDate: null, consecutiveSkips: 0 }
 }
 
 // Migrate state saved before the curriculum split (React + CSS were one combined list).
@@ -529,18 +533,24 @@ export function getDefaultState(): ReactState {
 const OLD_CSS_COUNT = 23
 
 export function migrateState(raw: ReactState & { cssReviewIdx?: number }): ReactState {
-  if (raw.cssReviewIdx !== undefined) return raw as ReactState
+  // V1 → V2: split old combined curriculum + jump to stopwatch + CSS Text
+  if (raw.cssReviewIdx === undefined) {
+    const oldIdx = raw.topicIdx ?? 0
+    const newTopicIdx = oldIdx >= OLD_CSS_COUNT
+      ? Math.min(oldIdx - OLD_CSS_COUNT, REACT_CURRICULUM.length - 1)
+      : 0
+    const newHistory = (raw.history ?? [])
+      .filter(r => r.topicIdx >= OLD_CSS_COUNT)
+      .map(r => ({ ...r, topicIdx: r.topicIdx - OLD_CSS_COUNT }))
+    return { ...raw, stateVersion: 2, topicIdx: REACT_CURRICULUM.length - 1, cssReviewIdx: CSS_TEXT_IDX, history: newHistory }
+  }
 
-  const oldIdx = raw.topicIdx ?? 0
-  const newTopicIdx = oldIdx >= OLD_CSS_COUNT
-    ? Math.min(oldIdx - OLD_CSS_COUNT, REACT_CURRICULUM.length - 1)
-    : 0
+  // Already at v1 migrated but not yet v2: jump to stopwatch + CSS Text start
+  if ((raw.stateVersion ?? 1) < 2) {
+    return { ...raw, stateVersion: 2, topicIdx: REACT_CURRICULUM.length - 1, cssReviewIdx: CSS_TEXT_IDX }
+  }
 
-  const newHistory = (raw.history ?? [])
-    .filter(r => r.topicIdx >= OLD_CSS_COUNT)
-    .map(r => ({ ...r, topicIdx: r.topicIdx - OLD_CSS_COUNT }))
-
-  return { ...raw, topicIdx: newTopicIdx, cssReviewIdx: 0, history: newHistory }
+  return raw as ReactState
 }
 
 // ── Session generation ────────────────────────────────────────────────────────

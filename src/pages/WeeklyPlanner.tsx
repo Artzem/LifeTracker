@@ -95,14 +95,15 @@ const TaskRow: React.FC<{
   task: Task
   onToggle: (id: string) => void
   onDelete: (id: string) => void
-  onUpdate: (id: string, title: string, from: string, to: string, category: string | null) => void
+  onUpdate: (id: string, title: string, from: string, to: string, category: string | null, notes: string) => void
   getAutoTitle?: (category: string) => string | null
 }> = ({ task, onToggle, onDelete, onUpdate, getAutoTitle }) => {
   const [editing, setEditing]   = useState(false)
-  const { display, notes, rawFrom, rawTo } = parseTime(task.description)
+  const { display, notes: taskNotes, rawFrom, rawTo } = parseTime(task.description)
   const [title, setTitle]       = useState(task.title)
   const [from, setFrom]         = useState(rawFrom)
   const [to, setTo]             = useState(rawTo)
+  const [editNotes, setEditNotes] = useState(taskNotes)
   const [category, setCategory] = useState(() => categoryFromPattern(task.recurrence_pattern))
   const done = task.status === 'done'
 
@@ -110,6 +111,7 @@ const TaskRow: React.FC<{
     setTitle(task.title)
     setFrom(rawFrom)
     setTo(rawTo)
+    setEditNotes(taskNotes)
     setCategory(categoryFromPattern(task.recurrence_pattern))
     setEditing(true)
   }
@@ -121,7 +123,7 @@ const TaskRow: React.FC<{
   }
 
   const save = () => {
-    onUpdate(task.id, title.trim() || task.title, from, to, category || null)
+    onUpdate(task.id, title.trim() || task.title, from, to, category || null, editNotes)
     setEditing(false)
   }
 
@@ -133,6 +135,11 @@ const TaskRow: React.FC<{
           onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false) }}
           className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 border-b border-violet-300 dark:border-violet-700 pb-0.5 min-w-0" />
         <button onClick={() => setEditing(false)} className="text-slate-300 hover:text-slate-500 flex-shrink-0"><X size={13} /></button>
+      </div>
+      <div className="pl-7">
+        <input value={editNotes} onChange={e => setEditNotes(e.target.value)}
+          placeholder="Notes (optional)…"
+          className="w-full text-xs bg-transparent outline-none text-slate-500 dark:text-slate-400 placeholder:text-slate-300 dark:placeholder:text-slate-600 min-w-0" />
       </div>
       <div className="flex items-center gap-1.5 pl-7 flex-wrap">
         <select value={category} onChange={e => handleCategoryChange(e.target.value)}
@@ -169,7 +176,7 @@ const TaskRow: React.FC<{
 
       <span className={cn('flex-1 text-sm text-slate-800 dark:text-slate-200', done && 'line-through text-slate-400 dark:text-slate-500')}>
         {task.title}
-        {notes ? <span className="text-slate-400 text-xs ml-2">— {notes}</span> : null}
+        {taskNotes ? <span className="text-slate-400 text-xs ml-2">— {taskNotes}</span> : null}
       </span>
 
       <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
@@ -189,7 +196,7 @@ const TaskRow: React.FC<{
 // ── Quick add ─────────────────────────────────────────────────────────────────
 
 const QuickAddRow: React.FC<{
-  onAdd: (title: string, from: string, to: string, category: string | null) => void
+  onAdd: (title: string, from: string, to: string, category: string | null, notes: string) => void
   onClose: () => void
   getAutoTitle?: (category: string) => string | null
 }> = ({ onAdd, onClose, getAutoTitle }) => {
@@ -197,6 +204,7 @@ const QuickAddRow: React.FC<{
   const [from, setFrom]         = useState('')
   const [to, setTo]             = useState('')
   const [category, setCategory] = useState('')
+  const [notes, setNotes]       = useState('')
 
   const handleCategoryChange = (cat: string) => {
     setCategory(cat)
@@ -207,8 +215,8 @@ const QuickAddRow: React.FC<{
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim()) return
-    onAdd(title.trim(), from, to, category || null)
-    setTitle(''); setFrom(''); setTo(''); setCategory('')
+    onAdd(title.trim(), from, to, category || null, notes)
+    setTitle(''); setFrom(''); setTo(''); setCategory(''); setNotes('')
   }
   return (
     <motion.form initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
@@ -222,6 +230,11 @@ const QuickAddRow: React.FC<{
           placeholder="Task name…" onKeyDown={e => e.key === 'Escape' && onClose()}
           className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-300 dark:placeholder:text-slate-600 min-w-0" />
         <button type="button" onClick={onClose} className="text-slate-300 hover:text-slate-500 flex-shrink-0"><X size={14} /></button>
+      </div>
+      <div className="pl-7">
+        <input value={notes} onChange={e => setNotes(e.target.value)}
+          placeholder="Notes (optional)…"
+          className="w-full text-xs bg-transparent outline-none text-slate-500 dark:text-slate-400 placeholder:text-slate-300 dark:placeholder:text-slate-600 min-w-0" />
       </div>
       <div className="flex items-center gap-1.5 pl-7 flex-wrap">
         <select value={category} onChange={e => handleCategoryChange(e.target.value)}
@@ -360,12 +373,12 @@ export const WeeklyPlanner: React.FC = () => {
 
   const dailyHabits = habits.filter(h => h.frequency === 'daily')
 
-  const handleAddTask = async (title: string, from: string, to: string, category: string | null = null) => {
+  const handleAddTask = async (title: string, from: string, to: string, category: string | null = null, notes = '') => {
     if (!user) return
     const maxPos = dayTasks.length > 0 ? Math.max(...dayTasks.map(t => t.position)) + 1 : 0
     await createTask({
       user_id: user.id, title,
-      description: buildDesc(from, to, '') || null,
+      description: buildDesc(from, to, notes) || null,
       status: 'todo', priority: 'medium',
       due_date: dateKey, is_recurring: false,
       recurrence_pattern: category ? `category:${category}` : null,
@@ -373,14 +386,14 @@ export const WeeklyPlanner: React.FC = () => {
     })
   }
 
-  const handleInsertAt = async (afterIndex: number, title: string, from: string, to: string, category: string | null) => {
+  const handleInsertAt = async (afterIndex: number, title: string, from: string, to: string, category: string | null, notes = '') => {
     if (!user) return
     const prev = dayTasks[afterIndex]
     const next = dayTasks[afterIndex + 1]
     const pos  = next ? (prev.position + next.position) / 2 : prev.position + 1
     await createTask({
       user_id: user.id, title,
-      description: buildDesc(from, to, '') || null,
+      description: buildDesc(from, to, notes) || null,
       status: 'todo', priority: 'medium',
       due_date: dateKey, is_recurring: false,
       recurrence_pattern: category ? `category:${category}` : null,
@@ -418,10 +431,10 @@ export const WeeklyPlanner: React.FC = () => {
     reorderTasks(reordered)
   }
 
-  const handleUpdateTask = async (id: string, title: string, from: string, to: string, category: string | null) => {
+  const handleUpdateTask = async (id: string, title: string, from: string, to: string, category: string | null, notes = '') => {
     await updateTask(id, {
       title,
-      description: buildDesc(from, to, '') || null,
+      description: buildDesc(from, to, notes) || null,
       recurrence_pattern: category ? `category:${category}` : null,
     })
   }
@@ -551,7 +564,7 @@ export const WeeklyPlanner: React.FC = () => {
             <AnimatePresence initial={false}>
               {adding && (
                 <QuickAddRow
-                  onAdd={(title, from, to, category) => { handleAddTask(title, from, to, category); setAdding(false) }}
+                  onAdd={(title, from, to, category, notes) => { handleAddTask(title, from, to, category, notes); setAdding(false) }}
                   onClose={() => setAdding(false)}
                   getAutoTitle={getAutoTitle}
                 />
@@ -596,17 +609,17 @@ export const WeeklyPlanner: React.FC = () => {
                                 {/* Task content */}
                                 <div className="flex-1 min-w-0">
                                   {isLeetCodeTask(task) ? (
-                                    <LeetCodeSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to, title, cat) => handleUpdateTask(id, title ?? task.title, from, to, cat !== undefined ? cat : categoryFromPattern(task.recurrence_pattern))} date={selectedDate} />
+                                    <LeetCodeSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to, title, cat) => handleUpdateTask(id, title ?? task.title, from, to, cat !== undefined ? cat : categoryFromPattern(task.recurrence_pattern), parseTime(task.description).notes)} date={selectedDate} />
                                   ) : isReactTask(task) ? (
-                                    <ReactSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to, title, cat) => handleUpdateTask(id, title ?? task.title, from, to, cat !== undefined ? cat : categoryFromPattern(task.recurrence_pattern))} date={selectedDate} />
+                                    <ReactSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to, title, cat) => handleUpdateTask(id, title ?? task.title, from, to, cat !== undefined ? cat : categoryFromPattern(task.recurrence_pattern), parseTime(task.description).notes)} date={selectedDate} />
                                   ) : isDataCampTask(task) ? (
-                                    <DataCampCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to, title, cat) => handleUpdateTask(id, title ?? task.title, from, to, cat !== undefined ? cat : categoryFromPattern(task.recurrence_pattern))} date={selectedDate} />
+                                    <DataCampCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to, title, cat) => handleUpdateTask(id, title ?? task.title, from, to, cat !== undefined ? cat : categoryFromPattern(task.recurrence_pattern), parseTime(task.description).notes)} date={selectedDate} />
                                   ) : (
                                     <TaskRow
                                       task={task}
                                       onToggle={isSpiritualTask(task) ? handleSpiritualToggle : toggleTask}
                                       onDelete={deleteTask}
-                                      onUpdate={(id, title, from, to, category) => handleUpdateTask(id, title, from, to, category)}
+                                      onUpdate={(id, title, from, to, category, notes) => handleUpdateTask(id, title, from, to, category, notes)}
                                       getAutoTitle={getAutoTitle}
                                     />
                                   )}
@@ -619,7 +632,7 @@ export const WeeklyPlanner: React.FC = () => {
                           {!dragging && (
                             insertingAfter === index ? (
                               <QuickAddRow
-                                onAdd={(title, from, to, category) => handleInsertAt(index, title, from, to, category)}
+                                onAdd={(title, from, to, category, notes) => handleInsertAt(index, title, from, to, category, notes)}
                                 onClose={() => setInsertingAfter(null)}
                                 getAutoTitle={getAutoTitle}
                               />
