@@ -40,11 +40,21 @@ export function useFinance() {
       let finData = await kvGet<FinanceData | null>(user!.id, 'finance', null)
 
       // Normalize fields added after initial release (backwards compat)
-      if (finData) finData = {
-        ...finData,
-        buckets:          finData.buckets          ?? [],
-        incomeCategories: finData.incomeCategories  ?? DEFAULT_INCOME_CATEGORIES,
-        expenseCategories: finData.expenseCategories ?? DEFAULT_EXPENSE_CATEGORIES,
+      // Also merge any new default categories the user's saved list may be missing
+      if (finData) {
+        const mergeCats = (saved: typeof DEFAULT_INCOME_CATEGORIES, defaults: typeof DEFAULT_INCOME_CATEGORIES) => {
+          const savedVals = new Set(saved.map(c => c.value))
+          const missing = defaults.filter(c => !savedVals.has(c.value))
+          return missing.length > 0 ? [...saved, ...missing] : saved
+        }
+        const savedIncome  = finData.incomeCategories  ?? DEFAULT_INCOME_CATEGORIES
+        const savedExpense = finData.expenseCategories ?? DEFAULT_EXPENSE_CATEGORIES
+        finData = {
+          ...finData,
+          buckets:           finData.buckets ?? [],
+          incomeCategories:  mergeCats(savedIncome,  DEFAULT_INCOME_CATEGORIES),
+          expenseCategories: mergeCats(savedExpense, DEFAULT_EXPENSE_CATEGORIES),
+        }
       }
 
       if (!finData) {
