@@ -544,9 +544,10 @@ export const FinanceOverview: React.FC = () => {
           ? 'bg-gradient-to-br from-slate-900 to-slate-800 dark:from-slate-800 dark:to-slate-900'
           : 'bg-gradient-to-br from-rose-900 to-rose-800'
       )}>
-        <div className="flex items-start justify-between mb-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-1">Current Balance</p>
+        <div className="flex items-start justify-between mb-4 gap-4">
+          {/* LEFT: overall account balance */}
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Account Balance</p>
             <p className="text-4xl font-black text-white tracking-tight">{fmtDecimal(balance)}</p>
             {/* Inline balance editor */}
             {editingBalance ? (
@@ -582,9 +583,9 @@ export const FinanceOverview: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2 mt-1">
+              <div className="flex items-center gap-2 mt-1 flex-wrap">
                 {startingBalanceDate
-                  ? <p className="text-xs text-slate-400">Base {fmt(startingBalance)} · as of {format(new Date(startingBalanceDate + 'T12:00:00'), 'MMM d, yyyy')}</p>
+                  ? <p className="text-xs text-slate-400">Started {fmt(startingBalance)} · all months combined</p>
                   : <p className="text-xs text-slate-500">No starting balance set</p>
                 }
                 <button type="button" onClick={() => { setBalanceInput(''); setEditingBalance(true) }}
@@ -594,10 +595,20 @@ export const FinanceOverview: React.FC = () => {
               </div>
             )}
           </div>
-          <div className="text-right">
-            <p className="text-xs text-slate-400 mb-0.5">{monthLabel}</p>
+
+          {/* RIGHT: this month only — resets to $0 each month */}
+          <div className="text-right flex-shrink-0">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">This Month</p>
+            <p className="text-[11px] text-slate-400 mb-1.5">{monthLabel} · from $0</p>
             <p className="text-sm font-semibold text-emerald-400">+{fmt(monthly.income)}</p>
             <p className="text-sm font-semibold text-rose-400">−{fmt(monthly.expense)}</p>
+            <div className="border-t border-white/10 mt-1.5 pt-1.5">
+              <p className={cn('text-xs font-bold',
+                monthly.income - monthly.expense >= 0 ? 'text-emerald-300' : 'text-rose-300'
+              )}>
+                {monthly.income - monthly.expense >= 0 ? '+' : ''}{fmt(monthly.income - monthly.expense)} net
+              </p>
+            </div>
           </div>
         </div>
 
