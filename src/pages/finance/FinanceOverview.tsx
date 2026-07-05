@@ -478,6 +478,8 @@ export const FinanceOverview: React.FC = () => {
   const [quickAdd, setQuickAdd]                 = useState<TransactionType | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [managingCategories, setManagingCategories] = useState(false)
+  const [editingBalance, setEditingBalance]     = useState(false)
+  const [balanceInput, setBalanceInput]         = useState('')
 
   const today      = format(new Date(), 'yyyy-MM')
   const todayFull  = format(new Date(), 'yyyy-MM-dd')
@@ -494,6 +496,28 @@ export const FinanceOverview: React.FC = () => {
   const categories = useMemo(() => spendingByCategory(transactions, today), [transactions, today])
   const chartData  = useMemo(() => last6MonthsData(transactions), [transactions])
   const recent     = useMemo(() => [...transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5), [transactions])
+
+  // Subscriptions from last month not yet in current month
+  const lastMonth = useMemo(() => {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}` // getMonth() is 0-indexed → last month
+  }, [])
+  const lastMonthSubs = useMemo(() =>
+    transactions.filter(t => t.category === 'Subscriptions' && monthKey(t.date) === lastMonth),
+    [transactions, lastMonth]
+  )
+  const thisMonthSubs = useMemo(() =>
+    transactions.filter(t => t.category === 'Subscriptions' && monthKey(t.date) === today),
+    [transactions, today]
+  )
+  const hasMissingSubs = lastMonthSubs.length > 0 && thisMonthSubs.length < lastMonthSubs.length
+
+  const copySubsToThisMonth = () => {
+    const firstOfMonth = todayFull.slice(0, 7) + '-01'
+    lastMonthSubs.forEach(t => {
+      addTransaction({ type: t.type, amount: t.amount, category: t.category, note: t.note, date: firstOfMonth })
+    })
+  }
 
   const handleQuickAdd = (tx: Omit<Transaction, 'id'>) => {
     addTransaction(tx)
@@ -553,6 +577,49 @@ export const FinanceOverview: React.FC = () => {
           <div className="flex items-center gap-3 mt-1.5">
             <span className="text-xs text-emerald-400">+{fmt(monthly.income)} in</span>
             <span className="text-xs text-rose-400">−{fmt(monthly.expense)} out</span>
+          </div>
+          {/* Overall balance row */}
+          <div className="mt-3 pt-3 border-t border-white/10 flex items-center gap-3 flex-wrap">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Overall</span>
+            {startingBalanceDate
+              ? <span className="text-sm font-bold text-white tabular-nums">{fmtDecimal(balance)}</span>
+              : null
+            }
+            {editingBalance ? (
+              <div className="flex items-center gap-1.5">
+                <div className="relative">
+                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-semibold">$</span>
+                  <input autoFocus type="number" step="0.01" min="0"
+                    placeholder="6510.00" value={balanceInput}
+                    onChange={e => setBalanceInput(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        const n = parseFloat(balanceInput)
+                        if (n > 0) { setupBalance(n, todayFull); setBalanceInput('') }
+                        setEditingBalance(false)
+                      }
+                      if (e.key === 'Escape') setEditingBalance(false)
+                    }}
+                    className="pl-5 pr-2 py-1 rounded-lg bg-white/10 text-white text-xs outline-none border border-white/30 focus:border-white/60 w-28"
+                  />
+                </div>
+                <button onClick={() => {
+                  const n = parseFloat(balanceInput)
+                  if (n > 0) { setupBalance(n, todayFull); setBalanceInput('') }
+                  setEditingBalance(false)
+                }} className="p-1 rounded-lg bg-white/20 hover:bg-white/30 text-white">
+                  <Check size={12} />
+                </button>
+                <button onClick={() => setEditingBalance(false)} className="p-1 text-slate-400 hover:text-white">
+                  <X size={12} />
+                </button>
+              </div>
+            ) : (
+              <button onClick={() => { setBalanceInput(''); setEditingBalance(true) }}
+                className="flex items-center gap-1 text-[10px] text-slate-400 hover:text-white transition-colors px-1.5 py-0.5 rounded hover:bg-white/10">
+                <Pencil size={9} /> {startingBalanceDate ? `from ${fmt(startingBalance)} · edit` : 'Set bank balance'}
+              </button>
+            )}
           </div>
         </div>
 
@@ -637,6 +704,24 @@ export const FinanceOverview: React.FC = () => {
               )
             })}
           </div>
+        </div>
+      )}
+
+      {/* ── Subscriptions copy prompt ── */}
+      {hasMissingSubs && (
+        <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700/40 rounded-2xl p-4 flex items-center gap-4">
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+              🔔 {lastMonthSubs.length} subscription{lastMonthSubs.length > 1 ? 's' : ''} from last month not in {format(new Date(), 'MMMM')}
+            </p>
+            <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
+              {lastMonthSubs.map(t => t.note || t.category).join(', ')} · {fmt(lastMonthSubs.reduce((s, t) => s + t.amount, 0))} total
+            </p>
+          </div>
+          <button onClick={copySubsToThisMonth}
+            className="flex-shrink-0 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors">
+            Add to {format(new Date(), 'MMM')}
+          </button>
         </div>
       )}
 
