@@ -545,18 +545,33 @@ export const FinanceOverview: React.FC = () => {
           : 'bg-gradient-to-br from-rose-900 to-rose-800'
       )}>
         <div className="flex items-start justify-between mb-4 gap-4">
-          {/* LEFT: overall account balance */}
+          {/* LEFT: this month — resets to $0 each month (main display) */}
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Account Balance</p>
-            <p className="text-4xl font-black text-white tracking-tight">{fmtDecimal(balance)}</p>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">This Month · from $0</p>
+            <p className="text-[11px] text-slate-500 mb-1">{monthLabel}</p>
+            <p className={cn('text-4xl font-black tracking-tight',
+              monthly.income - monthly.expense >= 0 ? 'text-emerald-400' : 'text-rose-300'
+            )}>
+              {monthly.income - monthly.expense >= 0 ? '+' : ''}{fmtDecimal(monthly.income - monthly.expense)}
+            </p>
+            <div className="flex items-center gap-3 mt-1.5">
+              <span className="text-xs text-emerald-400">+{fmt(monthly.income)} in</span>
+              <span className="text-xs text-rose-400">−{fmt(monthly.expense)} out</span>
+            </div>
+          </div>
+
+          {/* RIGHT: overall account balance */}
+          <div className="text-right flex-shrink-0">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">Account Balance</p>
+            <p className="text-xl font-black text-white tracking-tight">{fmtDecimal(balance)}</p>
             {/* Inline balance editor */}
             {editingBalance ? (
-              <div className="flex items-center gap-2 mt-2">
+              <div className="flex items-center gap-2 mt-2 justify-end">
                 <div className="relative">
                   <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-sm">$</span>
                   <input
                     autoFocus type="number" step="0.01" min="0"
-                    placeholder={startingBalance ? startingBalance.toFixed(2) : '8297.21'}
+                    placeholder={startingBalance ? startingBalance.toFixed(2) : '6510.00'}
                     value={balanceInput}
                     onChange={e => setBalanceInput(e.target.value)}
                     onKeyDown={e => {
@@ -567,7 +582,7 @@ export const FinanceOverview: React.FC = () => {
                       }
                       if (e.key === 'Escape') setEditingBalance(false)
                     }}
-                    className="pl-7 pr-2 py-1.5 rounded-lg bg-white/10 text-white text-sm outline-none border border-white/30 focus:border-white/60 w-36"
+                    className="pl-7 pr-2 py-1.5 rounded-lg bg-white/10 text-white text-sm outline-none border border-white/30 focus:border-white/60 w-32"
                   />
                 </div>
                 <button type="button" onClick={() => {
@@ -583,32 +598,17 @@ export const FinanceOverview: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2 mt-1 flex-wrap">
+              <div className="mt-1 flex flex-col items-end gap-0.5">
                 {startingBalanceDate
-                  ? <p className="text-xs text-slate-400">Started {fmt(startingBalance)} · all months combined</p>
-                  : <p className="text-xs text-slate-500">No starting balance set</p>
+                  ? <p className="text-[10px] text-slate-500">from {fmt(startingBalance)}</p>
+                  : <p className="text-[10px] text-slate-500">no base set</p>
                 }
                 <button type="button" onClick={() => { setBalanceInput(''); setEditingBalance(true) }}
                   className="flex items-center gap-1 text-[10px] text-slate-400 hover:text-white transition-colors px-1.5 py-0.5 rounded hover:bg-white/10">
-                  <Pencil size={10} /> {startingBalanceDate ? 'Edit' : 'Set balance'}
+                  <Pencil size={10} /> {startingBalanceDate ? 'Edit' : 'Set'}
                 </button>
               </div>
             )}
-          </div>
-
-          {/* RIGHT: this month only — resets to $0 each month */}
-          <div className="text-right flex-shrink-0">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">This Month</p>
-            <p className="text-[11px] text-slate-400 mb-1.5">{monthLabel} · from $0</p>
-            <p className="text-sm font-semibold text-emerald-400">+{fmt(monthly.income)}</p>
-            <p className="text-sm font-semibold text-rose-400">−{fmt(monthly.expense)}</p>
-            <div className="border-t border-white/10 mt-1.5 pt-1.5">
-              <p className={cn('text-xs font-bold',
-                monthly.income - monthly.expense >= 0 ? 'text-emerald-300' : 'text-rose-300'
-              )}>
-                {monthly.income - monthly.expense >= 0 ? '+' : ''}{fmt(monthly.income - monthly.expense)} net
-              </p>
-            </div>
           </div>
         </div>
 
@@ -756,6 +756,19 @@ export const FinanceOverview: React.FC = () => {
                 <Bar dataKey="expense" name="Expenses" fill="#f43f5e" radius={[4,4,0,0]} />
               </BarChart>
             </ResponsiveContainer>
+            {/* Net per month row */}
+            <div className="flex justify-around mt-1 px-8">
+              {chartData.map(d => (
+                <div key={d.month} className="flex flex-col items-center gap-0.5">
+                  <span className={cn('text-[10px] font-bold tabular-nums',
+                    d.net > 0 ? 'text-emerald-500' : d.net < 0 ? 'text-rose-400' : 'text-slate-400'
+                  )}>
+                    {d.net > 0 ? '+' : ''}{d.net === 0 ? '—' : fmt(d.net)}
+                  </span>
+                  <span className="text-[9px] text-slate-400">net</span>
+                </div>
+              ))}
+            </div>
           </div>
           <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5">
             <h2 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-4">This Month Spending</h2>

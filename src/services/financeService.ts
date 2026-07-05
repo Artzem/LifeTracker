@@ -340,8 +340,11 @@ export function last6MonthsData(transactions: Transaction[]) {
   }
   return months.map(m => {
     const { income, expense } = monthlyTotals(transactions, m)
-    const label = new Date(m + '-01').toLocaleString('default', { month: 'short' })
-    return { month: label, income, expense }
+    const net = income - expense
+    // Use local date constructor (not ISO string) to avoid UTC timezone shift
+    const [y, mo] = m.split('-').map(Number)
+    const label = new Date(y, mo - 1, 1).toLocaleString('default', { month: 'short' })
+    return { month: label, income, expense, net }
   })
 }
 
