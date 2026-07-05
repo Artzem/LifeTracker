@@ -476,8 +476,6 @@ export const FinanceOverview: React.FC = () => {
   } = useFinance()
 
   const [quickAdd, setQuickAdd]                 = useState<TransactionType | null>(null)
-  const [editingBalance, setEditingBalance]     = useState(false)
-  const [balanceInput, setBalanceInput]         = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [managingCategories, setManagingCategories] = useState(false)
 
@@ -544,74 +542,17 @@ export const FinanceOverview: React.FC = () => {
           ? 'bg-gradient-to-br from-slate-900 to-slate-800 dark:from-slate-800 dark:to-slate-900'
           : 'bg-gradient-to-br from-rose-900 to-rose-800'
       )}>
-        <div className="flex items-start justify-between mb-4 gap-4">
-          {/* LEFT: this month — resets to $0 each month (main display) */}
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">This Month · from $0</p>
-            <p className="text-[11px] text-slate-500 mb-1">{monthLabel}</p>
-            <p className={cn('text-4xl font-black tracking-tight',
-              monthly.income - monthly.expense >= 0 ? 'text-emerald-400' : 'text-rose-300'
-            )}>
-              {monthly.income - monthly.expense >= 0 ? '+' : ''}{fmtDecimal(monthly.income - monthly.expense)}
-            </p>
-            <div className="flex items-center gap-3 mt-1.5">
-              <span className="text-xs text-emerald-400">+{fmt(monthly.income)} in</span>
-              <span className="text-xs text-rose-400">−{fmt(monthly.expense)} out</span>
-            </div>
-          </div>
-
-          {/* RIGHT: overall account balance */}
-          <div className="text-right flex-shrink-0">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">Account Balance</p>
-            {startingBalanceDate
-              ? <p className="text-xl font-black text-white tracking-tight">{fmtDecimal(balance)}</p>
-              : <p className="text-sm text-slate-500 mt-1">—</p>
-            }
-            {/* Inline balance editor */}
-            {editingBalance ? (
-              <div className="flex items-center gap-2 mt-2 justify-end">
-                <div className="relative">
-                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-sm">$</span>
-                  <input
-                    autoFocus type="number" step="0.01" min="0"
-                    placeholder={startingBalance ? startingBalance.toFixed(2) : '6510.00'}
-                    value={balanceInput}
-                    onChange={e => setBalanceInput(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') {
-                        const n = parseFloat(balanceInput)
-                        if (n > 0) { setupBalance(n, todayFull); setBalanceInput('') }
-                        setEditingBalance(false)
-                      }
-                      if (e.key === 'Escape') setEditingBalance(false)
-                    }}
-                    className="pl-7 pr-2 py-1.5 rounded-lg bg-white/10 text-white text-sm outline-none border border-white/30 focus:border-white/60 w-32"
-                  />
-                </div>
-                <button type="button" onClick={() => {
-                  const n = parseFloat(balanceInput)
-                  if (n > 0) { setupBalance(n, todayFull); setBalanceInput('') }
-                  setEditingBalance(false)
-                }} className="p-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white transition-colors">
-                  <Check size={13} />
-                </button>
-                <button type="button" onClick={() => setEditingBalance(false)}
-                  className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 transition-colors">
-                  <X size={13} />
-                </button>
-              </div>
-            ) : (
-              <div className="mt-1 flex flex-col items-end gap-0.5">
-                {startingBalanceDate
-                  ? <p className="text-[10px] text-slate-500">from {fmt(startingBalance)}</p>
-                  : <p className="text-[10px] text-slate-500">no base set</p>
-                }
-                <button type="button" onClick={() => { setBalanceInput(''); setEditingBalance(true) }}
-                  className="flex items-center gap-1 text-[10px] text-slate-400 hover:text-white transition-colors px-1.5 py-0.5 rounded hover:bg-white/10">
-                  <Pencil size={10} /> {startingBalanceDate ? 'Edit' : 'Set'}
-                </button>
-              </div>
-            )}
+        <div className="mb-4">
+          <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">This Month · from $0</p>
+          <p className="text-[11px] text-slate-500 mb-1">{monthLabel}</p>
+          <p className={cn('text-4xl font-black tracking-tight',
+            monthly.income - monthly.expense >= 0 ? 'text-emerald-400' : 'text-rose-300'
+          )}>
+            {monthly.income - monthly.expense >= 0 ? '+' : ''}{fmtDecimal(monthly.income - monthly.expense)}
+          </p>
+          <div className="flex items-center gap-3 mt-1.5">
+            <span className="text-xs text-emerald-400">+{fmt(monthly.income)} in</span>
+            <span className="text-xs text-rose-400">−{fmt(monthly.expense)} out</span>
           </div>
         </div>
 
