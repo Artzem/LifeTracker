@@ -212,6 +212,7 @@ export const Transactions: React.FC = () => {
   const { transactions, addTransaction, deleteTransaction, editTransaction, incomeCategories, expenseCategories } = useFinance()
   const [adding, setAdding] = useState(false)
   const [filterType, setFilterType] = useState<'all' | TransactionType>('all')
+  const [filterCategory, setFilterCategory] = useState<string>('all')
 
   const [viewDate, setViewDate] = useState(new Date())
   const currentMonth = monthKey(format(viewDate, 'yyyy-MM-dd'))
@@ -219,12 +220,24 @@ export const Transactions: React.FC = () => {
   const prevMonth = () => setViewDate(d => new Date(d.getFullYear(), d.getMonth() - 1, 1))
   const nextMonth = () => setViewDate(d => new Date(d.getFullYear(), d.getMonth() + 1, 1))
 
+  const handleTypeFilter = (t: 'all' | TransactionType) => {
+    setFilterType(t)
+    setFilterCategory('all')
+  }
+
+  const categoryOptions = useMemo(() => {
+    if (filterType === 'income') return incomeCategories
+    if (filterType === 'expense') return expenseCategories
+    return [...incomeCategories, ...expenseCategories]
+  }, [filterType, incomeCategories, expenseCategories])
+
   const filtered = useMemo(() => {
     return transactions
       .filter(t => monthKey(t.date) === currentMonth)
       .filter(t => filterType === 'all' || t.type === filterType)
+      .filter(t => filterCategory === 'all' || t.category === filterCategory)
       .sort((a, b) => b.date.localeCompare(a.date))
-  }, [transactions, currentMonth, filterType])
+  }, [transactions, currentMonth, filterType, filterCategory])
 
   const monthIncome  = filtered.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
   const monthExpense = filtered.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
@@ -257,31 +270,59 @@ export const Transactions: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Month nav + type filter */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <button onClick={prevMonth} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
-            <ChevronLeft size={16} />
-          </button>
-          <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 w-32 text-center">
-            {format(viewDate, 'MMMM yyyy')}
-          </span>
-          <button onClick={nextMonth} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
-            <ChevronRight size={16} />
-          </button>
-        </div>
-        <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
-          {(['all', 'income', 'expense'] as const).map(f => (
-            <button key={f} onClick={() => setFilterType(f)}
-              className={cn(
-                'px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-all',
-                filterType === f
-                  ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-              )}>
-              {f}
+      {/* Month nav + filters */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <button onClick={prevMonth} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
+              <ChevronLeft size={16} />
             </button>
-          ))}
+            <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 w-32 text-center">
+              {format(viewDate, 'MMMM yyyy')}
+            </span>
+            <button onClick={nextMonth} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
+              <ChevronRight size={16} />
+            </button>
+          </div>
+          <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
+            {(['all', 'income', 'expense'] as const).map(f => (
+              <button key={f} onClick={() => handleTypeFilter(f)}
+                className={cn(
+                  'px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-all',
+                  filterType === f
+                    ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 shadow-sm'
+                    : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+                )}>
+                {f}
+              </button>
+            ))}
+          </div>
+        </div>
+        {/* Category filter */}
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-slate-400">Category:</span>
+          <div className="flex flex-wrap gap-1">
+            <button
+              onClick={() => setFilterCategory('all')}
+              className={cn('px-2.5 py-1 rounded-lg text-xs font-semibold transition-all',
+                filterCategory === 'all'
+                  ? 'bg-violet-600 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700'
+              )}>
+              All
+            </button>
+            {categoryOptions.map(cat => (
+              <button key={cat.value}
+                onClick={() => setFilterCategory(cat.value)}
+                className={cn('px-2.5 py-1 rounded-lg text-xs font-semibold transition-all',
+                  filterCategory === cat.value
+                    ? 'bg-violet-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700'
+                )}>
+                {cat.emoji} {cat.value}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

@@ -563,7 +563,10 @@ export const FinanceOverview: React.FC = () => {
           {/* RIGHT: overall account balance */}
           <div className="text-right flex-shrink-0">
             <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-1">Account Balance</p>
-            <p className="text-xl font-black text-white tracking-tight">{fmtDecimal(balance)}</p>
+            {startingBalanceDate
+              ? <p className="text-xl font-black text-white tracking-tight">{fmtDecimal(balance)}</p>
+              : <p className="text-sm text-slate-500 mt-1">—</p>
+            }
             {/* Inline balance editor */}
             {editingBalance ? (
               <div className="flex items-center gap-2 mt-2 justify-end">
@@ -745,10 +748,30 @@ export const FinanceOverview: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
           <div className="lg:col-span-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5">
             <h2 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-4">Last 6 Months</h2>
-            <ResponsiveContainer width="100%" height={180}>
+            <ResponsiveContainer width="100%" height={200}>
               <BarChart data={chartData} barSize={10} barGap={2}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" strokeOpacity={0.5} vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                <XAxis
+                  dataKey="month"
+                  axisLine={false}
+                  tickLine={false}
+                  height={52}
+                  tick={(props: any) => {
+                    const { x, y, payload } = props
+                    const d = chartData.find(item => item.month === payload.value)
+                    const net = d?.net ?? 0
+                    return (
+                      <g transform={`translate(${x},${y})`}>
+                        <text x={0} y={0} dy={14} textAnchor="middle" fill="#94a3b8" fontSize={11}>{payload.value}</text>
+                        <text x={0} y={0} dy={28} textAnchor="middle"
+                          fill={net > 0 ? '#10b981' : net < 0 ? '#f43f5e' : '#64748b'}
+                          fontSize={9} fontWeight="bold">
+                          {net === 0 ? '—' : (net > 0 ? '+' : '') + fmt(net)}
+                        </text>
+                      </g>
+                    )
+                  }}
+                />
                 <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} tickFormatter={v => `$${v >= 1000 ? (v/1000).toFixed(0)+'k' : v}`} />
                 <Tooltip content={<ChartTooltip />} />
                 <Legend iconType="circle" iconSize={7} wrapperStyle={{ fontSize: 11 }} />
@@ -756,19 +779,6 @@ export const FinanceOverview: React.FC = () => {
                 <Bar dataKey="expense" name="Expenses" fill="#f43f5e" radius={[4,4,0,0]} />
               </BarChart>
             </ResponsiveContainer>
-            {/* Net per month row */}
-            <div className="flex justify-around mt-1 px-8">
-              {chartData.map(d => (
-                <div key={d.month} className="flex flex-col items-center gap-0.5">
-                  <span className={cn('text-[10px] font-bold tabular-nums',
-                    d.net > 0 ? 'text-emerald-500' : d.net < 0 ? 'text-rose-400' : 'text-slate-400'
-                  )}>
-                    {d.net > 0 ? '+' : ''}{d.net === 0 ? '—' : fmt(d.net)}
-                  </span>
-                  <span className="text-[9px] text-slate-400">net</span>
-                </div>
-              ))}
-            </div>
           </div>
           <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5">
             <h2 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-4">This Month Spending</h2>

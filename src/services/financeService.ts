@@ -213,7 +213,7 @@ export function applyRecurring(data: FinanceData, today: string): { data: Financ
     if (!r.appliedMonths.includes(currentMonth)) {
       next = addTransaction(next, {
         type: r.type, amount: r.amount, category: r.category,
-        date: firstOfMonth, note: r.note || `${r.note} (recurring)`,
+        date: firstOfMonth, note: r.note || '',
       })
       next = {
         ...next,
