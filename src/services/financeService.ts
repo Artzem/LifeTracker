@@ -165,6 +165,11 @@ export function addTransaction(data: FinanceData, tx: Omit<Transaction, 'id'>): 
   return { ...data, transactions: [{ ...tx, id: uid() }, ...data.transactions] }
 }
 
+export function addTransactions(data: FinanceData, txs: Omit<Transaction, 'id'>[]): FinanceData {
+  const newTxs = txs.map(tx => ({ ...tx, id: uid() }))
+  return { ...data, transactions: [...newTxs, ...data.transactions] }
+}
+
 export function deleteTransaction(data: FinanceData, id: string): FinanceData {
   return { ...data, transactions: data.transactions.filter(t => t.id !== id) }
 }

@@ -3,7 +3,7 @@ import { format } from 'date-fns'
 import { useAuth } from '@/context/AuthContext'
 import {
   loadFinanceData, saveFinanceData,
-  addTransaction, deleteTransaction, editTransaction,
+  addTransaction, addTransactions, deleteTransaction, editTransaction,
   addGoal, updateGoal, deleteGoal,
   addRecurring, addRecurringAndApply, deleteRecurring, editRecurring, applyRecurring,
   addBucket, deleteBucket, updateBucket, addBucketItem, deleteBucketItem, markBucketItemAdded,
@@ -98,6 +98,7 @@ export function useFinance() {
     budgets: data.budgets,
 
     addTransaction: (tx: Omit<Transaction, 'id'>) => persist(addTransaction(data, tx)),
+    addTransactions: (txs: Omit<Transaction, 'id'>[]) => persist(addTransactions(data, txs)),
     deleteTransaction: (id: string) => persist(deleteTransaction(data, id)),
     editTransaction: (id: string, patch: Partial<Omit<Transaction, 'id'>>) =>
       persist(editTransaction(data, id, patch)),

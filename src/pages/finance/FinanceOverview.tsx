@@ -470,7 +470,7 @@ export const FinanceOverview: React.FC = () => {
   const {
     transactions, recurring, startingBalance, startingBalanceDate,
     budgets, incomeCategories, expenseCategories,
-    addTransaction, deleteTransaction, editTransaction,
+    addTransaction, addTransactions, deleteTransaction, editTransaction,
     addRecurring, addRecurringAndTransaction, deleteRecurring, addCategory, removeCategory, setupBalance,
   } = useFinance()
 
@@ -523,9 +523,9 @@ export const FinanceOverview: React.FC = () => {
 
   const copySubsToThisMonth = () => {
     const firstOfMonth = todayFull.slice(0, 7) + '-01'
-    lastMonthSubs.forEach(t => {
-      addTransaction({ type: t.type, amount: t.amount, category: t.category, note: t.note, date: firstOfMonth })
-    })
+    addTransactions(lastMonthSubs.map(t => ({
+      type: t.type, amount: t.amount, category: t.category, note: t.note, date: firstOfMonth,
+    })))
   }
 
   const handleQuickAdd = (tx: Omit<Transaction, 'id'>) => {
