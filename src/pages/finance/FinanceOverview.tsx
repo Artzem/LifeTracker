@@ -10,7 +10,7 @@ import {
   last6MonthsData, categoryEmoji, fmt, fmtDecimal, monthKey,
   type Transaction, type TransactionType, type RecurringTransaction, type FinanceCategory,
 } from '@/services/financeService'
-import { TrendingUp, TrendingDown, Plus, X, ArrowRight, Trash2, RotateCw, Pencil, Check, ChevronLeft } from '@/components/ui/Icons'
+import { TrendingUp, TrendingDown, Plus, X, ArrowRight, Trash2, RotateCw, Pencil, Check, ChevronLeft, ChevronRight } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
 import { NavLink } from 'react-router-dom'
 
@@ -21,7 +21,7 @@ const QuickAdd: React.FC<{
   incomeCats: FinanceCategory[]
   expenseCats: FinanceCategory[]
   onAdd: (tx: Omit<Transaction, 'id'>) => void
-  onAddRecurring: (r: Omit<RecurringTransaction, 'id' | 'appliedMonths'>) => void
+  onAddRecurring: (r: Omit<RecurringTransaction, 'id' | 'appliedMonths'>, tx: Omit<Transaction, 'id'>) => void
   onClose: () => void
 }> = ({ defaultType, incomeCats, expenseCats, onAdd, onAddRecurring, onClose }) => {
   const today = format(new Date(), 'yyyy-MM-dd')
@@ -45,12 +45,11 @@ const QuickAdd: React.FC<{
     e.preventDefault()
     const num = parseFloat(amount)
     if (!num || num <= 0) return
+    const tx = { type, amount: num, category, date, note: note.trim() }
     if (recurring) {
-      onAddRecurring({ type, amount: num, category, note: note.trim() })
-      // Also add for this month immediately
-      onAdd({ type, amount: num, category, date, note: note.trim() })
+      onAddRecurring({ type, amount: num, category, note: note.trim() }, tx)
     } else {
-      onAdd({ type, amount: num, category, date, note: note.trim() })
+      onAdd(tx)
     }
     setAmount(''); setNote(''); setRecurring(false)
   }
@@ -472,7 +471,7 @@ export const FinanceOverview: React.FC = () => {
     transactions, recurring, startingBalance, startingBalanceDate,
     budgets, incomeCategories, expenseCategories,
     addTransaction, deleteTransaction, editTransaction,
-    addRecurring, deleteRecurring, addCategory, removeCategory, setupBalance,
+    addRecurring, addRecurringAndTransaction, deleteRecurring, addCategory, removeCategory, setupBalance,
   } = useFinance()
 
   const [quickAdd, setQuickAdd]                 = useState<TransactionType | null>(null)
@@ -493,9 +492,19 @@ export const FinanceOverview: React.FC = () => {
   }, [transactions, startingBalance])
 
   const monthly    = useMemo(() => monthlyTotals(transactions, today), [transactions, today])
-  const categories = useMemo(() => spendingByCategory(transactions, today), [transactions, today])
   const chartData  = useMemo(() => last6MonthsData(transactions), [transactions])
   const recent     = useMemo(() => [...transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5), [transactions])
+
+  // Month navigator for the spending breakdown panel
+  const [viewMonthDate, setViewMonthDate] = useState(() => new Date())
+  const viewMonth      = `${viewMonthDate.getFullYear()}-${String(viewMonthDate.getMonth() + 1).padStart(2, '0')}`
+  const viewMonthLabel = format(viewMonthDate, 'MMMM yyyy')
+  const isCurrentMonth = viewMonth === today
+  const prevViewMonth  = () => setViewMonthDate(d => new Date(d.getFullYear(), d.getMonth() - 1, 1))
+  const nextViewMonth  = () => setViewMonthDate(d => new Date(d.getFullYear(), d.getMonth() + 1, 1))
+
+  const categories       = useMemo(() => spendingByCategory(transactions, viewMonth), [transactions, viewMonth])
+  const viewMonthTotals  = useMemo(() => monthlyTotals(transactions, viewMonth), [transactions, viewMonth])
 
   // Subscriptions from last month not yet in current month
   const lastMonth = useMemo(() => {
@@ -534,7 +543,7 @@ export const FinanceOverview: React.FC = () => {
       {selectedCategory && (
         <CategoryDetail
           category={selectedCategory}
-          month={today}
+          month={viewMonth}
           transactions={transactions}
           onClose={() => setSelectedCategory(null)}
           onDelete={deleteTransaction}
@@ -663,7 +672,7 @@ export const FinanceOverview: React.FC = () => {
             incomeCats={incomeCategories}
             expenseCats={expenseCategories}
             onAdd={handleQuickAdd}
-            onAddRecurring={r => { addRecurring(r); setQuickAdd(null) }}
+            onAddRecurring={(r, tx) => { addRecurringAndTransaction(r, tx); setQuickAdd(null) }}
             onClose={() => setQuickAdd(null)}
           />
         )}
@@ -806,19 +815,46 @@ export const FinanceOverview: React.FC = () => {
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5">
-            <h2 className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-4">This Month Spending</h2>
+          <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 flex flex-col">
+            {/* Header with month nav */}
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-bold text-slate-700 dark:text-slate-300">Spending</h2>
+              <div className="flex items-center gap-0.5">
+                <button onClick={prevViewMonth}
+                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
+                  <ChevronLeft size={14} />
+                </button>
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 w-24 text-center">{viewMonthLabel}</span>
+                <button onClick={nextViewMonth} disabled={isCurrentMonth}
+                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors disabled:opacity-25 disabled:cursor-not-allowed">
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+            {/* Month totals summary */}
+            <div className="flex justify-between text-[11px] font-semibold mb-3 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+              <span className="text-emerald-500">+{fmt(viewMonthTotals.income)}</span>
+              <span className="text-rose-400">−{fmt(viewMonthTotals.expense)}</span>
+              <span className={viewMonthTotals.net >= 0 ? 'text-emerald-500' : 'text-rose-400'}>
+                {viewMonthTotals.net >= 0 ? '+' : ''}{fmt(viewMonthTotals.net)} net
+              </span>
+            </div>
+            {/* Category list — all categories, scrollable */}
             {categories.length === 0
-              ? <p className="text-xs text-slate-400 text-center mt-8">No expenses yet</p>
-              : <div className="space-y-3">
-                  {categories.slice(0, 5).map(({ category, amount }) => {
-                    const pct = monthly.expense > 0 ? (amount / monthly.expense) * 100 : 0
+              ? <p className="text-xs text-slate-400 text-center mt-8">No expenses in {viewMonthLabel}</p>
+              : <div className="space-y-2.5 overflow-y-auto max-h-64 pr-1">
+                  {categories.map(({ category, amount }) => {
+                    const pct = viewMonthTotals.expense > 0 ? (amount / viewMonthTotals.expense) * 100 : 0
                     return (
                       <button key={category} onClick={() => setSelectedCategory(category)}
                         className="w-full text-left group/cat hover:bg-slate-50 dark:hover:bg-slate-800/50 -mx-2 px-2 py-1 rounded-lg transition-colors">
                         <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs text-slate-600 dark:text-slate-400 group-hover/cat:text-slate-800 dark:group-hover/cat:text-slate-200 transition-colors">{categoryEmoji('expense', category, incomeCategories, expenseCategories)} {category}</span>
-                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 group-hover/cat:text-rose-500 transition-colors">{fmt(amount)}</span>
+                          <span className="text-xs text-slate-600 dark:text-slate-400 group-hover/cat:text-slate-800 dark:group-hover/cat:text-slate-200 transition-colors">
+                            {categoryEmoji('expense', category, incomeCategories, expenseCategories)} {category}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 group-hover/cat:text-rose-500 transition-colors tabular-nums">
+                            {fmt(amount)}
+                          </span>
                         </div>
                         <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div className="h-full bg-rose-400 dark:bg-rose-500 rounded-full" style={{ width: `${pct}%` }} />

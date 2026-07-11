@@ -5,7 +5,7 @@ import {
   loadFinanceData, saveFinanceData,
   addTransaction, deleteTransaction, editTransaction,
   addGoal, updateGoal, deleteGoal,
-  addRecurring, deleteRecurring, editRecurring, applyRecurring,
+  addRecurring, addRecurringAndApply, deleteRecurring, editRecurring, applyRecurring,
   addBucket, deleteBucket, updateBucket, addBucketItem, deleteBucketItem, markBucketItemAdded,
   addFinanceCategory, removeFinanceCategory,
   setStartingBalance, setMonthlyIncome,
@@ -109,6 +109,8 @@ export function useFinance() {
 
     addRecurring: (r: Omit<RecurringTransaction, 'id' | 'appliedMonths'>) =>
       persist(addRecurring(data, r)),
+    addRecurringAndTransaction: (r: Omit<RecurringTransaction, 'id' | 'appliedMonths'>, tx: Omit<Transaction, 'id'>) =>
+      persist(addRecurringAndApply(data, r, tx)),
     deleteRecurring: (id: string) => persist(deleteRecurring(data, id)),
     editRecurring: (id: string, patch: Partial<Omit<RecurringTransaction, 'id' | 'appliedMonths'>>) =>
       persist(editRecurring(data, id, patch)),

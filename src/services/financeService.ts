@@ -193,6 +193,18 @@ export function addRecurring(data: FinanceData, r: Omit<RecurringTransaction, 'i
   return { ...data, recurring: [...data.recurring, { ...r, id: uid(), appliedMonths: [] }] }
 }
 
+// Adds a recurring record (marking this month applied) AND the first transaction in one operation.
+// Avoids the stale-closure bug of calling addRecurring + addTransaction separately.
+export function addRecurringAndApply(
+  data: FinanceData,
+  r: Omit<RecurringTransaction, 'id' | 'appliedMonths'>,
+  tx: Omit<Transaction, 'id'>,
+): FinanceData {
+  const currentMonth = monthKey(tx.date)
+  const withRecurring = { ...data, recurring: [...data.recurring, { ...r, id: uid(), appliedMonths: [currentMonth] }] }
+  return addTransaction(withRecurring, tx)
+}
+
 export function deleteRecurring(data: FinanceData, id: string): FinanceData {
   return { ...data, recurring: data.recurring.filter(r => r.id !== id) }
 }
