@@ -348,6 +348,13 @@ export function spendingByCategory(transactions: Transaction[], month: string) {
   return Object.entries(map).sort((a, b) => b[1] - a[1]).map(([category, amount]) => ({ category, amount }))
 }
 
+export function incomeByCategory(transactions: Transaction[], month: string) {
+  const income = transactions.filter(t => t.type === 'income' && monthKey(t.date) === month)
+  const map: Record<string, number> = {}
+  income.forEach(t => { map[t.category] = (map[t.category] ?? 0) + t.amount })
+  return Object.entries(map).sort((a, b) => b[1] - a[1]).map(([category, amount]) => ({ category, amount }))
+}
+
 export function last6MonthsData(transactions: Transaction[]) {
   const months: string[] = []
   const now = new Date()

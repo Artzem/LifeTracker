@@ -6,7 +6,7 @@ import {
 } from 'recharts'
 import { useFinance } from '@/hooks/useFinance'
 import {
-  monthlyTotals, spendingByCategory,
+  monthlyTotals, spendingByCategory, incomeByCategory,
   last6MonthsData, categoryEmoji, fmt, fmtDecimal, monthKey,
   type Transaction, type TransactionType, type RecurringTransaction, type FinanceCategory,
 } from '@/services/financeService'
@@ -187,15 +187,16 @@ const ChartTooltip = ({ active, payload, label }: any) => {
 
 const CategoryDetail: React.FC<{
   category: string
+  type: TransactionType
   month: string
   transactions: Transaction[]
   onClose: () => void
   onDelete: (id: string) => void
   onEdit: (id: string, patch: Partial<Omit<Transaction, 'id'>>) => void
   onAdd: (tx: Omit<Transaction, 'id'>) => void
-}> = ({ category, month, transactions, onClose, onDelete, onEdit, onAdd }) => {
+}> = ({ category, type, month, transactions, onClose, onDelete, onEdit, onAdd }) => {
   const items = transactions
-    .filter(t => t.category === category && monthKey(t.date) === month)
+    .filter(t => t.type === type && t.category === category && monthKey(t.date) === month)
     .sort((a, b) => b.date.localeCompare(a.date))
 
   const total = items.reduce((s, t) => s + t.amount, 0)
@@ -229,7 +230,7 @@ const CategoryDetail: React.FC<{
     e.preventDefault()
     const n = parseFloat(addAmount)
     if (!n || n <= 0) return
-    onAdd({ type: 'expense', amount: n, category, note: addNote.trim(), date: addDate })
+    onAdd({ type, amount: n, category, note: addNote.trim(), date: addDate })
     setAddAmount('')
     setAddNote('')
     setAdding(false)
@@ -476,6 +477,7 @@ export const FinanceOverview: React.FC = () => {
 
   const [quickAdd, setQuickAdd]                 = useState<TransactionType | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
+  const [selectedCategoryType, setSelectedCategoryType] = useState<TransactionType>('expense')
   const [managingCategories, setManagingCategories] = useState(false)
   const [editingBalance, setEditingBalance]     = useState(false)
   const [balanceInput, setBalanceInput]         = useState('')
@@ -503,7 +505,9 @@ export const FinanceOverview: React.FC = () => {
   const prevViewMonth  = () => setViewMonthDate(d => new Date(d.getFullYear(), d.getMonth() - 1, 1))
   const nextViewMonth  = () => setViewMonthDate(d => new Date(d.getFullYear(), d.getMonth() + 1, 1))
 
+  const [spendingView, setSpendingView] = useState<'expense' | 'income'>('expense')
   const categories       = useMemo(() => spendingByCategory(transactions, viewMonth), [transactions, viewMonth])
+  const incomeCategories2 = useMemo(() => incomeByCategory(transactions, viewMonth), [transactions, viewMonth])
   const viewMonthTotals  = useMemo(() => monthlyTotals(transactions, viewMonth), [transactions, viewMonth])
 
   // Subscriptions from last month not yet in current month
@@ -543,6 +547,7 @@ export const FinanceOverview: React.FC = () => {
       {selectedCategory && (
         <CategoryDetail
           category={selectedCategory}
+          type={selectedCategoryType}
           month={viewMonth}
           transactions={transactions}
           onClose={() => setSelectedCategory(null)}
@@ -818,7 +823,18 @@ export const FinanceOverview: React.FC = () => {
           <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 flex flex-col">
             {/* Header with month nav */}
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-bold text-slate-700 dark:text-slate-300">Spending</h2>
+              <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5">
+                <button onClick={() => setSpendingView('expense')}
+                  className={cn('px-2.5 py-1 rounded-md text-[11px] font-bold transition-all',
+                    spendingView === 'expense' ? 'bg-white dark:bg-slate-700 text-rose-500 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300')}>
+                  Expenses
+                </button>
+                <button onClick={() => setSpendingView('income')}
+                  className={cn('px-2.5 py-1 rounded-md text-[11px] font-bold transition-all',
+                    spendingView === 'income' ? 'bg-white dark:bg-slate-700 text-emerald-500 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300')}>
+                  Income
+                </button>
+              </div>
               <div className="flex items-center gap-0.5">
                 <button onClick={prevViewMonth}
                   className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
@@ -840,30 +856,37 @@ export const FinanceOverview: React.FC = () => {
               </span>
             </div>
             {/* Category list — all categories, scrollable */}
-            {categories.length === 0
-              ? <p className="text-xs text-slate-400 text-center mt-8">No expenses in {viewMonthLabel}</p>
-              : <div className="space-y-2.5 overflow-y-auto max-h-64 pr-1">
-                  {categories.map(({ category, amount }) => {
-                    const pct = viewMonthTotals.expense > 0 ? (amount / viewMonthTotals.expense) * 100 : 0
-                    return (
-                      <button key={category} onClick={() => setSelectedCategory(category)}
-                        className="w-full text-left group/cat hover:bg-slate-50 dark:hover:bg-slate-800/50 -mx-2 px-2 py-1 rounded-lg transition-colors">
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs text-slate-600 dark:text-slate-400 group-hover/cat:text-slate-800 dark:group-hover/cat:text-slate-200 transition-colors">
-                            {categoryEmoji('expense', category, incomeCategories, expenseCategories)} {category}
-                          </span>
-                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 group-hover/cat:text-rose-500 transition-colors tabular-nums">
-                            {fmt(amount)}
-                          </span>
-                        </div>
-                        <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                          <div className="h-full bg-rose-400 dark:bg-rose-500 rounded-full" style={{ width: `${pct}%` }} />
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-            }
+            {(() => {
+              const isIncome = spendingView === 'income'
+              const list = isIncome ? incomeCategories2 : categories
+              const total = isIncome ? viewMonthTotals.income : viewMonthTotals.expense
+              const barColor = isIncome ? 'bg-emerald-400 dark:bg-emerald-500' : 'bg-rose-400 dark:bg-rose-500'
+              const hoverColor = isIncome ? 'group-hover/cat:text-emerald-500' : 'group-hover/cat:text-rose-500'
+              const emptyLabel = isIncome ? 'No income in' : 'No expenses in'
+              return list.length === 0
+                ? <p className="text-xs text-slate-400 text-center mt-8">{emptyLabel} {viewMonthLabel}</p>
+                : <div className="space-y-2.5 overflow-y-auto max-h-64 pr-1">
+                    {list.map(({ category, amount }) => {
+                      const pct = total > 0 ? (amount / total) * 100 : 0
+                      return (
+                        <button key={category} onClick={() => { setSelectedCategory(category); setSelectedCategoryType(spendingView) }}
+                          className="w-full text-left group/cat hover:bg-slate-50 dark:hover:bg-slate-800/50 -mx-2 px-2 py-1 rounded-lg transition-colors">
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-xs text-slate-600 dark:text-slate-400 group-hover/cat:text-slate-800 dark:group-hover/cat:text-slate-200 transition-colors">
+                              {categoryEmoji(spendingView, category, incomeCategories, expenseCategories)} {category}
+                            </span>
+                            <span className={cn('text-xs font-semibold text-slate-700 dark:text-slate-300 transition-colors tabular-nums', hoverColor)}>
+                              {fmt(amount)}
+                            </span>
+                          </div>
+                          <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                            <div className={cn('h-full rounded-full', barColor)} style={{ width: `${pct}%` }} />
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+            })()}
           </div>
         </div>
       )}

@@ -18,6 +18,7 @@ import { getCurrentReactTopicTitle } from '@/services/reactSessionService'
 import { getCurrentDCTitle } from '@/services/dataCampService'
 import { DataCampCard } from '@/components/planner/DataCampCard'
 import type { Task } from '@/types'
+import HourlyLog from './HourlyLog'
 
 function isLeetCodeTask(task: Task): boolean {
   return task.recurrence_pattern === 'category:leetcode' || /leetcode/i.test(task.title)
@@ -659,6 +660,12 @@ export const WeeklyPlanner: React.FC = () => {
                 </Droppable>
               </DragDropContext>
             )}
+          </section>
+
+          {/* Hourly log */}
+          <section>
+            <h2 className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-3">Hourly Log</h2>
+            <HourlyLog date={dateKey} />
           </section>
 
           {/* Daily habits */}
