@@ -3,19 +3,23 @@ import './HourlyLog.css'
 
 const HOURS = Array.from({ length: 16 }, (_, index) => index + 8) // 8, 9, ..., 23
 
-function formatHour(hour) {
+function formatHour(hour: number): string {
   const period = hour >= 12 ? 'PM' : 'AM'
   const displayHour = hour > 12 ? hour - 12 : hour
   return `${displayHour}:00 ${period}`
 }
 
-export default function HourlyLog({ date }) {
+interface HourlyLogProps {
+  date: string
+}
+
+export default function HourlyLog({ date }: HourlyLogProps) {
   // Outer key = date string, inner key = hour number
-  const [entries, setEntries] = useState({})
+  const [entries, setEntries] = useState<Record<string, Record<number, string>>>({})
 
   const dayEntries = entries[date] || {}
 
-  function handleChange(hour, value) {
+  function handleChange(hour: number, value: string) {
     setEntries(prev => ({
       ...prev,
       [date]: {

@@ -18,7 +18,7 @@ import { getCurrentReactTopicTitle } from '@/services/reactSessionService'
 import { getCurrentDCTitle } from '@/services/dataCampService'
 import { DataCampCard } from '@/components/planner/DataCampCard'
 import type { Task } from '@/types'
-import HourlyLog from './HourlyLog'
+import HourlyLog from './HourlyLog.tsx'
 
 function isLeetCodeTask(task: Task): boolean {
   return task.recurrence_pattern === 'category:leetcode' || /leetcode/i.test(task.title)
