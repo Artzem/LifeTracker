@@ -13,15 +13,15 @@ import { getInitials } from '@/utils/helpers'
 // ── Nav config ────────────────────────────────────────────────────────────────
 
 const LIFE_NAV = [
-  { path: '/',          label: 'Weekly',    icon: Calendar },
+  { path: '/weekly',    label: 'Weekly',    icon: Calendar },
   { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/habits',    label: 'Habits',    icon: Flame },
 ]
 
 const FINANCE_NAV = [
+  { path: '/finance/goals',        label: 'Goals',        icon: PiggyBank },
   { path: '/finance',              label: 'Overview',     icon: DollarSign },
   { path: '/finance/transactions', label: 'Transactions', icon: TrendingDown },
-  { path: '/finance/goals',        label: 'Goals',        icon: PiggyBank },
 ]
 
 const BOTTOM_ITEMS = [
@@ -47,10 +47,10 @@ const AppSwitcher: React.FC<{
   }, [])
 
   const apps = [
-    { key: 'life',    label: 'LifeTracker', emoji: '⚡', path: '/' },
-    { key: 'finance', label: 'Finance',     emoji: '💰', path: '/finance' },
+    { key: 'finance', label: 'Finance',     emoji: '💰', path: '/finance/goals' },
+    { key: 'life',    label: 'LifeTracker', emoji: '⚡', path: '/weekly' },
   ]
-  const current = isFinance ? apps[1] : apps[0]
+  const current = isFinance ? apps[0] : apps[1]
 
   return (
     <div ref={ref} className="relative">
@@ -160,7 +160,7 @@ export const Sidebar: React.FC<{ mobileOpen?: boolean; onMobileClose?: () => voi
           <NavLink
             key={item.path}
             to={item.path}
-            end={item.path === '/' || item.path === '/finance'}
+            end={item.path === '/finance'}
             className={({ isActive }) =>
               cn('sidebar-item', collapsed && 'justify-center px-2', isActive && 'sidebar-item-active')
             }

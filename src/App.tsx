@@ -44,16 +44,18 @@ const AppRoutes: React.FC = () => (
       </Route>
 
       <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
-        <Route path="/"          element={<WeeklyPlanner />} />
+        {/* Finance is the default landing screen */}
+        <Route path="/"          element={<Navigate to="/finance/goals" replace />} />
+        <Route path="/weekly"    element={<WeeklyPlanner />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/tasks"     element={<Tasks />} />
         <Route path="/habits"    element={<Habits />} />
         <Route path="/goals"     element={<Goals />} />
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/settings"  element={<Settings />} />
+        <Route path="/finance/goals"        element={<FinanceGoals />} />
         <Route path="/finance"              element={<FinanceOverview />} />
         <Route path="/finance/transactions" element={<Transactions />} />
-        <Route path="/finance/goals"        element={<FinanceGoals />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
