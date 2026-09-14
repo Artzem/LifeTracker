@@ -75,15 +75,6 @@ function buildDesc(from: string, to: string, notes: string): string {
   return parts.join('\n')
 }
 
-// ── Default habits ────────────────────────────────────────────────────────────
-
-const DEFAULT_HABITS = [
-  { name: 'Spiritual',        icon: '✝️', color: '#8b5cf6' },
-  { name: 'Clean',            icon: '🧹', color: '#06b6d4' },
-  { name: 'Gym / Nutrition',  icon: '💪', color: '#f59e0b' },
-  { name: 'Academic',         icon: '📚', color: '#10b981' },
-  { name: 'Got Enough Sleep', icon: '😴', color: '#6366f1' },
-]
 
 // ── Task row ──────────────────────────────────────────────────────────────────
 
@@ -340,15 +331,6 @@ export const WeeklyPlanner: React.FC = () => {
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart])
 
-  // Auto-seed default habits
-  useEffect(() => {
-    if (!habitsLoading && habits.length === 0 && user) {
-      DEFAULT_HABITS.forEach(h => createHabit({
-        user_id: user.id, name: h.name, description: null,
-        frequency: 'daily', target_days: [0,1,2,3,4,5,6], color: h.color, icon: h.icon,
-      }))
-    }
-  }, [habitsLoading, habits.length, user])
 
   const dateKey = format(selectedDate, 'yyyy-MM-dd')
 
