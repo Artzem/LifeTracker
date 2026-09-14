@@ -488,7 +488,50 @@ export const WeeklyPlanner: React.FC = () => {
 
       {/* ── Day content ── */}
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-6 sm:space-y-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
+
+          {/* Todo tasks - Left column */}
+          <div className="lg:col-span-1">
+            <section>
+              <h2 className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-3">To Do</h2>
+              {tasksLoading ? (
+                <div className="py-6 flex justify-center">
+                  <div className="w-4 h-4 rounded-full border-2 border-violet-400 border-t-transparent animate-spin" />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {dayTasks.filter(t => !parseTime(t.description).rawFrom).length === 0 && !adding ? (
+                    <p className="text-sm text-slate-300 dark:text-slate-600 py-4">
+                      No to-do tasks yet.
+                    </p>
+                  ) : (
+                    dayTasks.filter(t => !parseTime(t.description).rawFrom).map((task) => (
+                      <div key={task.id} className="flex items-start gap-2 p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                        <button onClick={() => isSpiritualTask(task) ? handleSpiritualToggle(task.id) : toggleTask(task.id)}
+                          className={cn(
+                            'w-4 h-4 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-all mt-0.5',
+                            task.status === 'done' ? 'bg-emerald-500 border-emerald-500' : 'border-slate-300 dark:border-slate-600'
+                          )}>
+                          {task.status === 'done' && <Check size={9} className="text-white" />}
+                        </button>
+                        <div className="flex-1 min-w-0">
+                          <p className={cn('text-sm text-slate-800 dark:text-slate-200', task.status === 'done' && 'line-through text-slate-400 dark:text-slate-500')}>
+                            {task.title}
+                          </p>
+                        </div>
+                        <button onClick={() => deleteTask(task.id)} className="p-1 text-slate-300 hover:text-rose-400 flex-shrink-0">
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* Schedule, Hourly log, Habits - Right columns */}
+          <div className="lg:col-span-2 space-y-6 sm:space-y-8">
 
           {/* Schedule */}
           <section>
@@ -667,6 +710,7 @@ export const WeeklyPlanner: React.FC = () => {
             )}
           </section>
 
+          </div>
         </div>
       </div>
     </div>
