@@ -30,3 +30,4 @@ Thumbs.db
 # logs
 *.log
 npm-debug.log*
+vite.config.ts.timestamp-*
