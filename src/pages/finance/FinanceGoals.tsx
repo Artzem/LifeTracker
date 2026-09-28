@@ -256,14 +256,15 @@ const AddBucketForm: React.FC<{ onAdd: (b: Omit<BudgetBucket, 'id' | 'items' | '
     )
   }
 
-// One expense row. The category picker only shows for uncategorized items.
+// One expense row. The category picker is always there; on categorized rows it
+// stays hidden until hover so the list keeps its clean look.
 const BucketItemRow: React.FC<{
   item: BucketItem
-  showPicker: boolean
+  pinnedPicker: boolean
   onAddToTracker: (item: BucketItem) => void
   onDelete: (itemId: string) => void
   onSetCategory: (itemId: string, category: BucketCategory) => void
-}> = ({ item, showPicker, onAddToTracker, onDelete, onSetCategory }) => (
+}> = ({ item, pinnedPicker, onAddToTracker, onDelete, onSetCategory }) => (
   <div className="flex items-center gap-2 group/item py-1.5 border-b border-slate-50 dark:border-slate-800/60 last:border-0">
     <div className="flex-1 min-w-0">
       <div className="flex items-center gap-2">
@@ -279,18 +280,19 @@ const BucketItemRow: React.FC<{
       </span>
     </div>
 
-    {showPicker && (
-      <select
-        value={item.category ?? ''}
-        onChange={e => onSetCategory(item.id, e.target.value as BucketCategory)}
-        className="text-[10px] font-medium px-1.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 outline-none focus:border-cyan-400 cursor-pointer flex-shrink-0 max-w-32"
-      >
-        <option value="" disabled>Categorize…</option>
-        {BUCKET_CATEGORIES.filter(c => c.key !== 'other').map(c => (
-          <option key={c.key} value={c.key}>{c.emoji} {c.label}</option>
-        ))}
-      </select>
-    )}
+    <select
+      value={bucketCategoryOf(item)}
+      onChange={e => onSetCategory(item.id, e.target.value as BucketCategory)}
+      title="Change category"
+      className={cn(
+        'text-[10px] font-medium px-1.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 outline-none focus:border-cyan-400 cursor-pointer flex-shrink-0 max-w-32 transition-opacity',
+        !pinnedPicker && 'opacity-0 group-hover/item:opacity-100 focus:opacity-100'
+      )}
+    >
+      {BUCKET_CATEGORIES.map(c => (
+        <option key={c.key} value={c.key}>{c.emoji} {c.label}</option>
+      ))}
+    </select>
 
     <div className="flex items-center gap-1 opacity-0 group-hover/item:opacity-100 transition-opacity">
       {!item.addedToTracker ? (
@@ -437,7 +439,7 @@ const BucketCard: React.FC<{
                         <BucketItemRow
                           key={item.id}
                           item={item}
-                          showPicker={g.key === 'other'}
+                          pinnedPicker={g.key === 'other'}
                           onAddToTracker={i => onAddToTracker(bucket.id, i.id, i)}
                           onDelete={id => onDeleteItem(bucket.id, id)}
                           onSetCategory={(id, cat) => onSetItemCategory(bucket.id, id, cat)}

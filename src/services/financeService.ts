@@ -264,8 +264,12 @@ export const BUCKET_CATEGORIES: { key: BucketCategory; label: string; emoji: str
   { key: 'other',       label: 'Other',                 emoji: '❓' },
 ]
 
-// Whole-word keywords, English + Spanish. Matched against tokens of the note,
-// never substrings — otherwise 'bar' would swallow 'Barcelona'.
+// People you buy gifts for. Add a name here and notes mentioning it group as gifts.
+const GIFT_NAMES = ['masha']
+
+// Keywords are matched as whole words against the note, never as substrings,
+// so 'bar' can't swallow 'Barcelona'. Multi-word entries like 'red bull' are
+// matched as phrases and outweigh single words when both hit.
 const BUCKET_KEYWORDS: Record<Exclude<BucketCategory, 'other'>, string[]> = {
   food: [
     'restaurant', 'restaurante', 'cafe', 'café', 'coffee', 'lunch', 'dinner', 'breakfast',
@@ -273,20 +277,31 @@ const BUCKET_KEYWORDS: Record<Exclude<BucketCategory, 'other'>, string[]> = {
     'beers', 'cerveza', 'cervezas', 'wine', 'vino', 'sangria', 'drink', 'drinks', 'cocktail',
     'bakery', 'panaderia', 'panadería', 'croissant', 'sandwich', 'bocadillo', 'comida',
     'almuerzo', 'cena', 'desayuno', 'churros', 'paella', 'gelato', 'dessert', 'postre',
-    'mcdonalds', 'starbucks', 'takeout', 'delivery', 'glovo', 'ubereats', 'doordash',
-    'food', 'meal', 'menu', 'tacos', 'ramen', 'noodles', 'pasta', 'steak', 'tea', 'juice',
+    'takeout', 'delivery', 'food', 'meal', 'menu', 'menú', 'tacos', 'ramen', 'noodles',
+    'pasta', 'steak', 'tea', 'juice', 'wings', 'fries', 'donut', 'donuts', 'bagel', 'poke',
+    // Chains & food places
+    'mcdonalds', 'starbucks', 'popeyes', 'popeye', 'kfc', 'chipotle', 'subway', 'wendys',
+    'burger king', 'taco bell', 'dominos', 'papa johns', 'chick fil a', 'chickfila',
+    'dunkin', 'panera', 'shake shack', 'five guys', 'raising canes', 'canes', 'culvers',
+    'caribou', 'jimmy johns', 'qdoba', 'cava', 'sweetgreen', 'wingstop', 'buffalo wild wings',
+    'olive garden', 'ihop', 'dennys', 'applebees', 'chilis', 'in n out', 'whataburger',
+    'glovo', 'ubereats', 'uber eats', 'doordash', 'grubhub', 'deliveroo', 'just eat',
+    'telepizza', 'goiko', 'montaditos', 'rodilla', 'vips', 'nandos', 'tim hortons', 'wok',
   ],
   transport: [
-    'train', 'trains', 'metro', 'subway', 'bus', 'tram', 'taxi', 'uber', 'lyft', 'cabify',
-    'bolt', 'flight', 'flights', 'plane', 'airfare', 'airline', 'renfe', 'cercanias',
-    'cercanías', 'ave', 'transit', 'transport', 'transportation', 'fare', 'fares', 'pass',
-    'metrocard', 'gas', 'gasoline', 'petrol', 'parking', 'toll', 'tolls', 'bike', 'scooter',
-    'ferry', 'shuttle', 'ryanair', 'iberia', 'blablacar', 'abono',
+    'train', 'trains', 'metro', 'bus', 'tram', 'taxi', 'uber', 'lyft', 'cabify',
+    'bolt', 'flight', 'flights', 'plane', 'airfare', 'airline', 'airport', 'renfe',
+    'cercanias', 'cercanías', 'ave', 'transit', 'transport', 'transportation', 'fare',
+    'fares', 'pass', 'metro pass', 'metrocard', 'gas', 'gasoline', 'petrol', 'parking',
+    'toll', 'tolls', 'bike', 'scooter', 'ferry', 'shuttle', 'ryanair', 'iberia', 'vueling',
+    'blablacar', 'abono', 'billete', 'bolt ride', 'car rental', 'rental car',
   ],
   souvenirs: [
-    'souvenir', 'souvenirs', 'gift', 'gifts', 'present', 'presents', 'regalo', 'regalos',
-    'magnet', 'magnets', 'postcard', 'postcards', 'keychain', 'llavero', 'tshirt', 'shirt',
-    'merch', 'memento', 'trinket', 'recuerdo', 'recuerdos', 'craft', 'artesania', 'artesanía',
+    ...GIFT_NAMES,
+    'souvenir', 'souvenirs', 'souvenier', 'sovenir', 'suvenir', 'souveneir', 'sovenour',
+    'gift', 'gifts', 'present', 'presents', 'regalo', 'regalos', 'magnet', 'magnets',
+    'postcard', 'postcards', 'keychain', 'llavero', 'tshirt', 'shirt', 'hoodie', 'merch',
+    'memento', 'trinket', 'recuerdo', 'recuerdos', 'craft', 'artesania', 'artesanía',
   ],
   supermarket: [
     'supermarket', 'supermercado', 'grocery', 'groceries', 'mercadona', 'carrefour', 'lidl',
@@ -294,6 +309,14 @@ const BUCKET_KEYWORDS: Record<Exclude<BucketCategory, 'other'>, string[]> = {
     'agua', 'soda', 'toiletries', 'hygiene', 'shampoo', 'soap', 'toothpaste', 'deodorant',
     'razor', 'pharmacy', 'farmacia', 'medicine', 'meds', 'sunscreen', 'laundry', 'detergent',
     'tissues', 'walmart', 'target', 'cvs', 'walgreens', 'costco', 'convenience', 'store',
+    '7 eleven', 'seven eleven',
+    // Drinks bought at a store rather than a restaurant
+    'redbull', 'red bull', 'monster', 'gatorade', 'powerade', 'coke', 'cola', 'pepsi',
+    'sprite', 'fanta', 'energy drink', 'bottled water',
+    // Phone & small essentials
+    'esim', 'e sim', 'sim', 'sim card', 'data plan', 'phone plan', 'topup', 'top up',
+    'recarga', 'airalo', 'holafly', 'vodafone', 'movistar', 'yoigo', 'lycamobile',
+    'charger', 'adapter', 'battery', 'umbrella',
   ],
   attractions: [
     'museum', 'museo', 'tour', 'tours', 'entrada', 'entradas', 'ticket', 'tickets', 'entry',
@@ -301,22 +324,27 @@ const BUCKET_KEYWORDS: Record<Exclude<BucketCategory, 'other'>, string[]> = {
     'aquarium', 'concert', 'show', 'theatre', 'theater', 'cinema', 'movie', 'movies', 'match',
     'futbol', 'fútbol', 'soccer', 'stadium', 'estadio', 'bernabeu', 'bernabéu', 'prado',
     'flamenco', 'nightclub', 'excursion', 'hike', 'lesson', 'class', 'spa', 'activity',
+    // Sports & fitness
+    'gym', 'fitness', 'basicfit', 'basic fit', 'altafit', 'anytime fitness', 'membership',
+    'workout', 'padel', 'paddle', 'tennis', 'golf', 'bowling', 'karting', 'escape room',
+    'yoga', 'pilates', 'crossfit', 'climbing', 'ski', 'surf', 'kayak', 'sauna', 'massage',
   ],
 }
 
-// Longest keyword wins, so 'metro pass' beats a lone 'pass'; ties break on the
-// order of BUCKET_CATEGORIES.
+// Score = matched keywords, weighted by word count so 'red bull' beats a lone
+// 'bull'. Ties break on the order of BUCKET_CATEGORIES.
 export function guessBucketCategory(note: string): BucketCategory {
-  const tokens = new Set(
-    (note ?? '').toLowerCase().split(/[^a-záéíóúüñ0-9]+/i).filter(Boolean)
-  )
-  if (tokens.size === 0) return 'other'
+  const text = ` ${(note ?? '').toLowerCase().replace(/[^a-záéíóúüñ0-9]+/gi, ' ').trim()} `
+  if (text.trim() === '') return 'other'
 
   let best: BucketCategory = 'other'
   let bestScore = 0
   for (const { key } of BUCKET_CATEGORIES) {
     if (key === 'other') continue
-    const score = BUCKET_KEYWORDS[key].reduce((n, kw) => n + (tokens.has(kw) ? 1 : 0), 0)
+    let score = 0
+    for (const kw of BUCKET_KEYWORDS[key]) {
+      if (text.includes(` ${kw} `)) score += kw.split(' ').length
+    }
     if (score > bestScore) { bestScore = score; best = key }
   }
   return best
