@@ -2,7 +2,10 @@ import React, { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { format } from 'date-fns'
 import { useFinance } from '@/hooks/useFinance'
-import { GOAL_COLORS, fmt, fmtDecimal, type FinanceGoal, type BudgetBucket, type BucketItem } from '@/services/financeService'
+import {
+  GOAL_COLORS, fmt, fmtDecimal, BUCKET_CATEGORIES, bucketCategoryOf,
+  type FinanceGoal, type BudgetBucket, type BucketItem, type BucketCategory,
+} from '@/services/financeService'
 import { Plus, X, Trash2, Pencil, Check, ChevronDown } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
 
@@ -253,13 +256,69 @@ const AddBucketForm: React.FC<{ onAdd: (b: Omit<BudgetBucket, 'id' | 'items' | '
     )
   }
 
+// One expense row. The category picker only shows for uncategorized items.
+const BucketItemRow: React.FC<{
+  item: BucketItem
+  showPicker: boolean
+  onAddToTracker: (item: BucketItem) => void
+  onDelete: (itemId: string) => void
+  onSetCategory: (itemId: string, category: BucketCategory) => void
+}> = ({ item, showPicker, onAddToTracker, onDelete, onSetCategory }) => (
+  <div className="flex items-center gap-2 group/item py-1.5 border-b border-slate-50 dark:border-slate-800/60 last:border-0">
+    <div className="flex-1 min-w-0">
+      <div className="flex items-center gap-2">
+        <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+          {fmtDecimal(item.amount)}
+        </span>
+        {item.note && (
+          <span className="text-xs text-slate-400 dark:text-slate-500 truncate">{item.note}</span>
+        )}
+      </div>
+      <span className="text-[10px] text-slate-300 dark:text-slate-600">
+        {format(new Date(item.date + 'T12:00:00'), 'MMM d, yyyy')}
+      </span>
+    </div>
+
+    {showPicker && (
+      <select
+        value={item.category ?? ''}
+        onChange={e => onSetCategory(item.id, e.target.value as BucketCategory)}
+        className="text-[10px] font-medium px-1.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 outline-none focus:border-cyan-400 cursor-pointer flex-shrink-0 max-w-32"
+      >
+        <option value="" disabled>Categorize…</option>
+        {BUCKET_CATEGORIES.filter(c => c.key !== 'other').map(c => (
+          <option key={c.key} value={c.key}>{c.emoji} {c.label}</option>
+        ))}
+      </select>
+    )}
+
+    <div className="flex items-center gap-1 opacity-0 group-hover/item:opacity-100 transition-opacity">
+      {!item.addedToTracker ? (
+        <button
+          onClick={() => onAddToTracker(item)}
+          className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-50 dark:bg-cyan-900/20 text-cyan-600 dark:text-cyan-400 hover:bg-cyan-100 dark:hover:bg-cyan-900/40 border border-cyan-200 dark:border-cyan-800 whitespace-nowrap transition-colors">
+          + tracker
+        </button>
+      ) : (
+        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+          added ✓
+        </span>
+      )}
+      <button onClick={() => onDelete(item.id)} className="p-1 rounded text-slate-300 hover:text-rose-400 transition-colors">
+        <X size={11} />
+      </button>
+    </div>
+  </div>
+)
+
 const BucketCard: React.FC<{
   bucket: BudgetBucket
   onDelete: (id: string) => void
   onAddItem: (bucketId: string, item: Omit<BucketItem, 'id' | 'addedToTracker'>) => void
   onDeleteItem: (bucketId: string, itemId: string) => void
   onAddToTracker: (bucketId: string, itemId: string, item: BucketItem) => void
-}> = ({ bucket, onDelete, onAddItem, onDeleteItem, onAddToTracker }) => {
+  onSetItemCategory: (bucketId: string, itemId: string, category: BucketCategory) => void
+}> = ({ bucket, onDelete, onAddItem, onDeleteItem, onAddToTracker, onSetItemCategory }) => {
   const [expanded, setExpanded] = useState(true)
   const [addingItem, setAddingItem] = useState(false)
   const [itemAmount, setItemAmount] = useState('')
@@ -267,6 +326,17 @@ const BucketCard: React.FC<{
   const [itemDate, setItemDate] = useState(format(new Date(), 'yyyy-MM-dd'))
 
   const total = bucket.items.reduce((s, i) => s + i.amount, 0)
+
+  // Category comes from the note text unless it was manually reassigned.
+  // sort() is stable, so same-day expenses keep newest-added-first order.
+  const groups = BUCKET_CATEGORIES
+    .map(cat => {
+      const items = bucket.items
+        .filter(i => bucketCategoryOf(i) === cat.key)
+        .sort((a, b) => b.date.localeCompare(a.date))
+      return { ...cat, items, subtotal: items.reduce((s, i) => s + i.amount, 0) }
+    })
+    .filter(g => g.items.length > 0)
 
   const submitItem = (e: React.FormEvent) => {
     e.preventDefault()
@@ -299,68 +369,31 @@ const BucketCard: React.FC<{
         </button>
       </div>
 
-      {/* Items */}
+      {/* Body */}
       <AnimatePresence initial={false}>
         {expanded && (
           <motion.div
             initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
             className="overflow-hidden"
           >
-            <div className="px-4 pb-4 space-y-2">
-              {bucket.items.length === 0 && !addingItem && (
-                <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-3">No expenses yet</p>
-              )}
-
-              {bucket.items.map(item => (
-                <div key={item.id} className="flex items-center gap-2 group/item py-1.5 border-b border-slate-50 dark:border-slate-800/60 last:border-0">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
-                        {fmtDecimal(item.amount)}
-                      </span>
-                      {item.note && (
-                        <span className="text-xs text-slate-400 dark:text-slate-500 truncate">{item.note}</span>
-                      )}
-                    </div>
-                    <span className="text-[10px] text-slate-300 dark:text-slate-600">
-                      {format(new Date(item.date + 'T12:00:00'), 'MMM d, yyyy')}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1 opacity-0 group-hover/item:opacity-100 transition-opacity">
-                    {!item.addedToTracker ? (
-                      <button
-                        onClick={() => onAddToTracker(bucket.id, item.id, item)}
-                        className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-50 dark:bg-cyan-900/20 text-cyan-600 dark:text-cyan-400 hover:bg-cyan-100 dark:hover:bg-cyan-900/40 border border-cyan-200 dark:border-cyan-800 whitespace-nowrap transition-colors">
-                        + tracker
-                      </button>
-                    ) : (
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
-                        added ✓
-                      </span>
-                    )}
-                    <button onClick={() => onDeleteItem(bucket.id, item.id)} className="p-1 rounded text-slate-300 hover:text-rose-400 transition-colors">
-                      <X size={11} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-
-              {/* Add item form */}
-              <AnimatePresence initial={false}>
-                {addingItem && (
+            <div className="px-4 pb-4">
+              {/* Add expense — always at the top */}
+              <AnimatePresence initial={false} mode="wait">
+                {addingItem ? (
                   <motion.form
+                    key="form"
                     initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
                     onSubmit={submitItem}
                     className="overflow-hidden"
                   >
-                    <div className="flex gap-2 flex-wrap pt-2">
+                    <div className="flex gap-2 flex-wrap pb-3">
                       <div className="relative w-28 flex-shrink-0">
                         <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-semibold">$</span>
                         <input autoFocus type="number" min="0" step="0.01" placeholder="0.00"
                           value={itemAmount} onChange={e => setItemAmount(e.target.value)}
                           className="w-full pl-6 pr-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs outline-none border border-slate-200 dark:border-slate-700 focus:border-cyan-400" />
                       </div>
-                      <input type="text" placeholder="Note (optional)"
+                      <input type="text" placeholder="Note (e.g. metro pass, tapas)"
                         value={itemNote} onChange={e => setItemNote(e.target.value)}
                         className="flex-1 min-w-24 px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs outline-none border border-slate-200 dark:border-slate-700 focus:border-cyan-400 placeholder:text-slate-300" />
                       <input type="date"
@@ -374,14 +407,45 @@ const BucketCard: React.FC<{
                       </button>
                     </div>
                   </motion.form>
+                ) : (
+                  <motion.button
+                    key="button"
+                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, height: 0 }}
+                    onClick={() => setAddingItem(true)}
+                    className="flex items-center gap-1.5 text-xs font-semibold text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 transition-colors pb-3">
+                    <Plus size={12} /> Add expense
+                  </motion.button>
                 )}
               </AnimatePresence>
 
-              {!addingItem && (
-                <button onClick={() => setAddingItem(true)}
-                  className="flex items-center gap-1.5 text-xs font-semibold text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 transition-colors pt-1">
-                  <Plus size={12} /> Add expense
-                </button>
+              {bucket.items.length === 0 ? (
+                <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-3">No expenses yet</p>
+              ) : (
+                <div className="space-y-3">
+                  {groups.map(g => (
+                    <div key={g.key}>
+                      <div className="flex items-center gap-1.5 mb-0.5">
+                        <span className="text-xs">{g.emoji}</span>
+                        <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                          {g.label}
+                        </span>
+                        <span className="text-[10px] font-semibold tabular-nums text-slate-400 ml-auto">
+                          {fmtDecimal(g.subtotal)}
+                        </span>
+                      </div>
+                      {g.items.map(item => (
+                        <BucketItemRow
+                          key={item.id}
+                          item={item}
+                          showPicker={g.key === 'other'}
+                          onAddToTracker={i => onAddToTracker(bucket.id, i.id, i)}
+                          onDelete={id => onDeleteItem(bucket.id, id)}
+                          onSetCategory={(id, cat) => onSetItemCategory(bucket.id, id, cat)}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </motion.div>
@@ -394,7 +458,7 @@ const BucketCard: React.FC<{
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export const FinanceGoals: React.FC = () => {
-  const { goals, addGoal, updateGoal, deleteGoal, buckets, addBucket, deleteBucket, addBucketItem, deleteBucketItem, markBucketItemAdded } = useFinance()
+  const { goals, addGoal, updateGoal, deleteGoal, buckets, addBucket, deleteBucket, addBucketItem, deleteBucketItem, markBucketItemAdded, setBucketItemCategory } = useFinance()
   const [adding, setAdding] = useState(false)
   const [addingBucket, setAddingBucket] = useState(false)
 
@@ -502,6 +566,7 @@ export const FinanceGoals: React.FC = () => {
               onAddItem={addBucketItem}
               onDeleteItem={deleteBucketItem}
               onAddToTracker={handleAddToTracker}
+              onSetItemCategory={setBucketItemCategory}
             />
           ))}
         </div>

@@ -7,11 +7,12 @@ import {
   addGoal, updateGoal, deleteGoal,
   addRecurring, addRecurringAndApply, deleteRecurring, editRecurring, applyRecurring,
   addBucket, deleteBucket, updateBucket, addBucketItem, deleteBucketItem, markBucketItemAdded,
+  setBucketItemCategory,
   addFinanceCategory, removeFinanceCategory,
   setStartingBalance, setMonthlyIncome,
   DEFAULT_INCOME_CATEGORIES, DEFAULT_EXPENSE_CATEGORIES,
   type FinanceData, type Transaction, type FinanceGoal, type RecurringTransaction,
-  type BudgetBucket, type BucketItem, type FinanceCategory, type TransactionType,
+  type BudgetBucket, type BucketItem, type BucketCategory, type FinanceCategory, type TransactionType,
 } from '@/services/financeService'
 import { kvGet, kvSet } from '@/lib/userKV'
 
@@ -124,6 +125,8 @@ export function useFinance() {
       persist(addBucketItem(data, bucketId, item)),
     deleteBucketItem: (bucketId: string, itemId: string) =>
       persist(deleteBucketItem(data, bucketId, itemId)),
+    setBucketItemCategory: (bucketId: string, itemId: string, category: BucketCategory) =>
+      persist(setBucketItemCategory(data, bucketId, itemId, category)),
     markBucketItemAdded: (bucketId: string, itemId: string, tx: Omit<Transaction, 'id'>) => {
       const withTx = addTransaction(data, tx)
       persist(markBucketItemAdded(withTx, bucketId, itemId))

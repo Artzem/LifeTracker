@@ -31,12 +31,18 @@ export interface RecurringTransaction {
 }
 
 // Separate per-event expense tracking that doesn't affect main totals
+export type BucketCategory =
+  | 'food' | 'transport' | 'souvenirs' | 'supermarket' | 'attractions' | 'other'
+
 export interface BucketItem {
   id: string
   amount: number
   note: string
   date: string
   addedToTracker: boolean
+  // Only set when manually reassigned from the Other group.
+  // When absent the category is guessed from `note` at render time.
+  category?: BucketCategory
 }
 
 export interface BudgetBucket {
@@ -249,6 +255,78 @@ export function applyRecurring(data: FinanceData, today: string): { data: Financ
 
 // ── Buckets (trip/event expense tracking, separate from main totals) ──────────
 
+export const BUCKET_CATEGORIES: { key: BucketCategory; label: string; emoji: string }[] = [
+  { key: 'food',        label: 'Food',                  emoji: '🍽️' },
+  { key: 'transport',   label: 'Transportation',        emoji: '🚇' },
+  { key: 'souvenirs',   label: 'Souvenirs & Gifts',     emoji: '🎁' },
+  { key: 'supermarket', label: 'Supermarket',           emoji: '🛒' },
+  { key: 'attractions', label: 'Attractions & Activities', emoji: '🎟️' },
+  { key: 'other',       label: 'Other',                 emoji: '❓' },
+]
+
+// Whole-word keywords, English + Spanish. Matched against tokens of the note,
+// never substrings — otherwise 'bar' would swallow 'Barcelona'.
+const BUCKET_KEYWORDS: Record<Exclude<BucketCategory, 'other'>, string[]> = {
+  food: [
+    'restaurant', 'restaurante', 'cafe', 'café', 'coffee', 'lunch', 'dinner', 'breakfast',
+    'brunch', 'tapas', 'pizza', 'burger', 'sushi', 'kebab', 'bar', 'bars', 'pub', 'beer',
+    'beers', 'cerveza', 'cervezas', 'wine', 'vino', 'sangria', 'drink', 'drinks', 'cocktail',
+    'bakery', 'panaderia', 'panadería', 'croissant', 'sandwich', 'bocadillo', 'comida',
+    'almuerzo', 'cena', 'desayuno', 'churros', 'paella', 'gelato', 'dessert', 'postre',
+    'mcdonalds', 'starbucks', 'takeout', 'delivery', 'glovo', 'ubereats', 'doordash',
+    'food', 'meal', 'menu', 'tacos', 'ramen', 'noodles', 'pasta', 'steak', 'tea', 'juice',
+  ],
+  transport: [
+    'train', 'trains', 'metro', 'subway', 'bus', 'tram', 'taxi', 'uber', 'lyft', 'cabify',
+    'bolt', 'flight', 'flights', 'plane', 'airfare', 'airline', 'renfe', 'cercanias',
+    'cercanías', 'ave', 'transit', 'transport', 'transportation', 'fare', 'fares', 'pass',
+    'metrocard', 'gas', 'gasoline', 'petrol', 'parking', 'toll', 'tolls', 'bike', 'scooter',
+    'ferry', 'shuttle', 'ryanair', 'iberia', 'blablacar', 'abono',
+  ],
+  souvenirs: [
+    'souvenir', 'souvenirs', 'gift', 'gifts', 'present', 'presents', 'regalo', 'regalos',
+    'magnet', 'magnets', 'postcard', 'postcards', 'keychain', 'llavero', 'tshirt', 'shirt',
+    'merch', 'memento', 'trinket', 'recuerdo', 'recuerdos', 'craft', 'artesania', 'artesanía',
+  ],
+  supermarket: [
+    'supermarket', 'supermercado', 'grocery', 'groceries', 'mercadona', 'carrefour', 'lidl',
+    'aldi', 'dia', 'alcampo', 'mercado', 'market', 'snack', 'snacks', 'chips', 'water',
+    'agua', 'soda', 'toiletries', 'hygiene', 'shampoo', 'soap', 'toothpaste', 'deodorant',
+    'razor', 'pharmacy', 'farmacia', 'medicine', 'meds', 'sunscreen', 'laundry', 'detergent',
+    'tissues', 'walmart', 'target', 'cvs', 'walgreens', 'costco', 'convenience', 'store',
+  ],
+  attractions: [
+    'museum', 'museo', 'tour', 'tours', 'entrada', 'entradas', 'ticket', 'tickets', 'entry',
+    'admission', 'palace', 'palacio', 'castle', 'cathedral', 'catedral', 'park', 'zoo',
+    'aquarium', 'concert', 'show', 'theatre', 'theater', 'cinema', 'movie', 'movies', 'match',
+    'futbol', 'fútbol', 'soccer', 'stadium', 'estadio', 'bernabeu', 'bernabéu', 'prado',
+    'flamenco', 'nightclub', 'excursion', 'hike', 'lesson', 'class', 'spa', 'activity',
+  ],
+}
+
+// Longest keyword wins, so 'metro pass' beats a lone 'pass'; ties break on the
+// order of BUCKET_CATEGORIES.
+export function guessBucketCategory(note: string): BucketCategory {
+  const tokens = new Set(
+    (note ?? '').toLowerCase().split(/[^a-záéíóúüñ0-9]+/i).filter(Boolean)
+  )
+  if (tokens.size === 0) return 'other'
+
+  let best: BucketCategory = 'other'
+  let bestScore = 0
+  for (const { key } of BUCKET_CATEGORIES) {
+    if (key === 'other') continue
+    const score = BUCKET_KEYWORDS[key].reduce((n, kw) => n + (tokens.has(kw) ? 1 : 0), 0)
+    if (score > bestScore) { bestScore = score; best = key }
+  }
+  return best
+}
+
+// Manual override if one was set, otherwise guess from the note.
+export function bucketCategoryOf(item: BucketItem): BucketCategory {
+  return item.category ?? guessBucketCategory(item.note)
+}
+
 export function addBucket(data: FinanceData, bucket: Omit<BudgetBucket, 'id' | 'items' | 'createdAt'>): FinanceData {
   const newBucket: BudgetBucket = { ...bucket, id: uid(), items: [], createdAt: new Date().toISOString().slice(0, 10) }
   return { ...data, buckets: [...(data.buckets ?? []), newBucket] }
@@ -267,7 +345,7 @@ export function addBucketItem(data: FinanceData, bucketId: string, item: Omit<Bu
     ...data,
     buckets: (data.buckets ?? []).map(b =>
       b.id === bucketId
-        ? { ...b, items: [...b.items, { ...item, id: uid(), addedToTracker: false }] }
+        ? { ...b, items: [{ ...item, id: uid(), addedToTracker: false }, ...b.items] }
         : b
     ),
   }
@@ -288,6 +366,19 @@ export function markBucketItemAdded(data: FinanceData, bucketId: string, itemId:
     buckets: (data.buckets ?? []).map(b =>
       b.id === bucketId
         ? { ...b, items: b.items.map(i => i.id === itemId ? { ...i, addedToTracker: true } : i) }
+        : b
+    ),
+  }
+}
+
+export function setBucketItemCategory(
+  data: FinanceData, bucketId: string, itemId: string, category: BucketCategory
+): FinanceData {
+  return {
+    ...data,
+    buckets: (data.buckets ?? []).map(b =>
+      b.id === bucketId
+        ? { ...b, items: b.items.map(i => i.id === itemId ? { ...i, category } : i) }
         : b
     ),
   }
