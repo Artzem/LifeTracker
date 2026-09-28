@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { format } from 'date-fns'
 import { useFinance } from '@/hooks/useFinance'
 import {
-  GOAL_COLORS, fmt, fmtDecimal, BUCKET_CATEGORIES, bucketCategoryOf,
+  GOAL_COLORS, fmt, fmtDecimal, BUCKET_CATEGORIES, bucketCategoryOf, guessBucketCategory,
   type FinanceGoal, type BudgetBucket, type BucketItem, type BucketCategory,
 } from '@/services/financeService'
 import { Plus, X, Trash2, Pencil, Check, ChevronDown } from '@/components/ui/Icons'
@@ -326,6 +326,8 @@ const BucketCard: React.FC<{
   const [itemAmount, setItemAmount] = useState('')
   const [itemNote, setItemNote] = useState('')
   const [itemDate, setItemDate] = useState(format(new Date(), 'yyyy-MM-dd'))
+  // Groups start collapsed — only headers and subtotals show until one is clicked
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
 
   const total = bucket.items.reduce((s, i) => s + i.amount, 0)
 
@@ -344,7 +346,10 @@ const BucketCard: React.FC<{
     e.preventDefault()
     const n = parseFloat(itemAmount)
     if (!n || n <= 0) return
-    onAddItem(bucket.id, { amount: n, note: itemNote.trim(), date: itemDate })
+    const note = itemNote.trim()
+    onAddItem(bucket.id, { amount: n, note, date: itemDate })
+    // Reveal where it landed
+    setOpenGroups(prev => ({ ...prev, [guessBucketCategory(note)]: true }))
     setItemAmount('')
     setItemNote('')
     setItemDate(format(new Date(), 'yyyy-MM-dd'))
@@ -423,30 +428,52 @@ const BucketCard: React.FC<{
               {bucket.items.length === 0 ? (
                 <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-3">No expenses yet</p>
               ) : (
-                <div className="space-y-3">
-                  {groups.map(g => (
-                    <div key={g.key}>
-                      <div className="flex items-center gap-1.5 mb-0.5">
-                        <span className="text-xs">{g.emoji}</span>
-                        <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
-                          {g.label}
-                        </span>
-                        <span className="text-[10px] font-semibold tabular-nums text-slate-400 ml-auto">
-                          {fmtDecimal(g.subtotal)}
-                        </span>
+                <div className="space-y-1.5">
+                  {groups.map(g => {
+                    const open = !!openGroups[g.key]
+                    return (
+                      <div key={g.key} className="rounded-xl border border-slate-100 dark:border-slate-800 overflow-hidden">
+                        <button
+                          onClick={() => setOpenGroups(prev => ({ ...prev, [g.key]: !open }))}
+                          className="w-full flex items-center gap-1.5 px-2.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
+                        >
+                          <span className="text-xs">{g.emoji}</span>
+                          <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 truncate">
+                            {g.label}
+                          </span>
+                          <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 rounded-full px-1.5 py-px flex-shrink-0">
+                            {g.items.length}
+                          </span>
+                          <span className="text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-300 ml-auto">
+                            {fmtDecimal(g.subtotal)}
+                          </span>
+                          <ChevronDown size={11} className={cn('text-slate-300 transition-transform flex-shrink-0', open && 'rotate-180')} />
+                        </button>
+
+                        <AnimatePresence initial={false}>
+                          {open && (
+                            <motion.div
+                              initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+                              className="overflow-hidden"
+                            >
+                              <div className="px-2.5 pb-1">
+                                {g.items.map(item => (
+                                  <BucketItemRow
+                                    key={item.id}
+                                    item={item}
+                                    pinnedPicker={g.key === 'other'}
+                                    onAddToTracker={i => onAddToTracker(bucket.id, i.id, i)}
+                                    onDelete={id => onDeleteItem(bucket.id, id)}
+                                    onSetCategory={(id, cat) => onSetItemCategory(bucket.id, id, cat)}
+                                  />
+                                ))}
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
                       </div>
-                      {g.items.map(item => (
-                        <BucketItemRow
-                          key={item.id}
-                          item={item}
-                          pinnedPicker={g.key === 'other'}
-                          onAddToTracker={i => onAddToTracker(bucket.id, i.id, i)}
-                          onDelete={id => onDeleteItem(bucket.id, id)}
-                          onSetCategory={(id, cat) => onSetItemCategory(bucket.id, id, cat)}
-                        />
-                      ))}
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>

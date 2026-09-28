@@ -32,7 +32,7 @@ export interface RecurringTransaction {
 
 // Separate per-event expense tracking that doesn't affect main totals
 export type BucketCategory =
-  | 'food' | 'transport' | 'souvenirs' | 'supermarket' | 'attractions' | 'other'
+  | 'food' | 'transport' | 'souvenirs' | 'supermarket' | 'attractions' | 'essentials' | 'other'
 
 export interface BucketItem {
   id: string
@@ -261,6 +261,7 @@ export const BUCKET_CATEGORIES: { key: BucketCategory; label: string; emoji: str
   { key: 'souvenirs',   label: 'Souvenirs & Gifts',     emoji: '🎁' },
   { key: 'supermarket', label: 'Supermarket',           emoji: '🛒' },
   { key: 'attractions', label: 'Attractions & Activities', emoji: '🎟️' },
+  { key: 'essentials',  label: 'Essentials',           emoji: '🧾' },
   { key: 'other',       label: 'Other',                 emoji: '❓' },
 ]
 
@@ -309,14 +310,10 @@ const BUCKET_KEYWORDS: Record<Exclude<BucketCategory, 'other'>, string[]> = {
     'agua', 'soda', 'toiletries', 'hygiene', 'shampoo', 'soap', 'toothpaste', 'deodorant',
     'razor', 'pharmacy', 'farmacia', 'medicine', 'meds', 'sunscreen', 'laundry', 'detergent',
     'tissues', 'walmart', 'target', 'cvs', 'walgreens', 'costco', 'convenience', 'store',
-    '7 eleven', 'seven eleven',
+    '7 eleven', 'seven eleven', 'umbrella',
     // Drinks bought at a store rather than a restaurant
     'redbull', 'red bull', 'monster', 'gatorade', 'powerade', 'coke', 'cola', 'pepsi',
     'sprite', 'fanta', 'energy drink', 'bottled water',
-    // Phone & small essentials
-    'esim', 'e sim', 'sim', 'sim card', 'data plan', 'phone plan', 'topup', 'top up',
-    'recarga', 'airalo', 'holafly', 'vodafone', 'movistar', 'yoigo', 'lycamobile',
-    'charger', 'adapter', 'battery', 'umbrella',
   ],
   attractions: [
     'museum', 'museo', 'tour', 'tours', 'entrada', 'entradas', 'ticket', 'tickets', 'entry',
@@ -328,6 +325,22 @@ const BUCKET_KEYWORDS: Record<Exclude<BucketCategory, 'other'>, string[]> = {
     'gym', 'fitness', 'basicfit', 'basic fit', 'altafit', 'anytime fitness', 'membership',
     'workout', 'padel', 'paddle', 'tennis', 'golf', 'bowling', 'karting', 'escape room',
     'yoga', 'pilates', 'crossfit', 'climbing', 'ski', 'surf', 'kayak', 'sauna', 'massage',
+  ],
+  essentials: [
+    // Phone & tech
+    'esim', 'e sim', 'sim', 'sim card', 'data plan', 'phone plan', 'topup', 'top up',
+    'recarga', 'airalo', 'holafly', 'vodafone', 'movistar', 'yoigo', 'lycamobile',
+    'charger', 'adapter', 'cable', 'battery', 'powerbank', 'power bank', 'headphones',
+    // School
+    'school', 'book', 'books', 'textbook', 'textbooks', 'libro', 'libros', 'notebook',
+    'notebooks', 'supplies', 'stationery', 'pen', 'pens', 'pencil', 'folder', 'binder',
+    'backpack', 'mochila', 'printing', 'printer', 'fotocopias', 'copies', 'tuition',
+    'matricula', 'matrícula', 'enrollment', 'student card', 'laptop',
+    // Paperwork & fees
+    'visa', 'passport', 'pasaporte', 'insurance', 'seguro', 'nie', 'empadronamiento',
+    'atm', 'atm fee', 'bank fee', 'comision', 'comisión', 'deposit', 'fianza',
+    // Living basics
+    'towel', 'towels', 'bedding', 'sheets', 'hangers', 'pillow', 'blanket',
   ],
 }
 
