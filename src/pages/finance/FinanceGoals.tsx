@@ -313,6 +313,98 @@ const BucketItemRow: React.FC<{
   </div>
 )
 
+// Category accordions for one set of expenses — a whole trip, or one month of it.
+const CategoryGroupList: React.FC<{
+  items: BucketItem[]
+  scope: string   // key prefix so each month's accordions open independently
+  openGroups: Record<string, boolean>
+  onToggleGroup: (key: string) => void
+  onAddToTracker: (item: BucketItem) => void
+  onDeleteItem: (itemId: string) => void
+  onSetCategory: (itemId: string, category: BucketCategory) => void
+}> = ({ items, scope, openGroups, onToggleGroup, onAddToTracker, onDeleteItem, onSetCategory }) => {
+  // Category comes from the note text unless it was manually reassigned.
+  // sort() is stable, so same-day expenses keep newest-added-first order.
+  const groups = BUCKET_CATEGORIES
+    .map(cat => {
+      const catItems = items
+        .filter(i => bucketCategoryOf(i) === cat.key)
+        .sort((a, b) => b.date.localeCompare(a.date))
+      return { ...cat, items: catItems, subtotal: catItems.reduce((s, i) => s + i.amount, 0) }
+    })
+    .filter(g => g.items.length > 0)
+
+  return (
+    <div className="space-y-1.5">
+      {groups.map(g => {
+        const key = `${scope}:${g.key}`
+        const open = !!openGroups[key]
+        return (
+          <div key={g.key} className="rounded-xl border border-slate-100 dark:border-slate-800 overflow-hidden">
+            <button
+              onClick={() => onToggleGroup(key)}
+              className="w-full flex items-center gap-1.5 px-2.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
+            >
+              <span className="text-xs">{g.emoji}</span>
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 truncate">
+                {g.label}
+              </span>
+              <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 rounded-full px-1.5 py-px flex-shrink-0">
+                {g.items.length}
+              </span>
+              <span className="text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-300 ml-auto">
+                {fmtDecimal(g.subtotal)}
+              </span>
+              <ChevronDown size={11} className={cn('text-slate-300 transition-transform flex-shrink-0', open && 'rotate-180')} />
+            </button>
+
+            <AnimatePresence initial={false}>
+              {open && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+                  className="overflow-hidden"
+                >
+                  <div className="px-2.5 pb-1">
+                    {g.items.map(item => (
+                      <BucketItemRow
+                        key={item.id}
+                        item={item}
+                        pinnedPicker={g.key === 'other'}
+                        onAddToTracker={onAddToTracker}
+                        onDelete={onDeleteItem}
+                        onSetCategory={onSetCategory}
+                      />
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// Newest month first. Items are keyed by the yyyy-MM of their date.
+const monthsOf = (items: BucketItem[]) => {
+  const map = new Map<string, BucketItem[]>()
+  for (const i of items) {
+    const key = (i.date ?? '').slice(0, 7) || 'undated'
+    map.set(key, [...(map.get(key) ?? []), i])
+  }
+  return [...map.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([key, monthItems]) => ({
+      key,
+      items: monthItems,
+      subtotal: monthItems.reduce((s, i) => s + i.amount, 0),
+    }))
+}
+
+const monthLabel = (key: string) =>
+  key === 'undated' ? 'Undated' : format(new Date(key + '-01T12:00:00'), 'MMMM yyyy')
+
 const BucketCard: React.FC<{
   bucket: BudgetBucket
   onDelete: (id: string) => void
@@ -326,21 +418,19 @@ const BucketCard: React.FC<{
   const [itemAmount, setItemAmount] = useState('')
   const [itemNote, setItemNote] = useState('')
   const [itemDate, setItemDate] = useState(format(new Date(), 'yyyy-MM-dd'))
-  // Groups start collapsed — only headers and subtotals show until one is clicked
+  // Everything starts collapsed; adding an expense opens the path to it
+  const [openMonths, setOpenMonths] = useState<Record<string, boolean>>({})
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
 
   const total = bucket.items.reduce((s, i) => s + i.amount, 0)
+  const months = monthsOf(bucket.items)
+  // A trip inside a single month doesn't need a month row to click through
+  const singleMonth = months.length <= 1
 
-  // Category comes from the note text unless it was manually reassigned.
-  // sort() is stable, so same-day expenses keep newest-added-first order.
-  const groups = BUCKET_CATEGORIES
-    .map(cat => {
-      const items = bucket.items
-        .filter(i => bucketCategoryOf(i) === cat.key)
-        .sort((a, b) => b.date.localeCompare(a.date))
-      return { ...cat, items, subtotal: items.reduce((s, i) => s + i.amount, 0) }
-    })
-    .filter(g => g.items.length > 0)
+  const toggleGroup = (key: string) => setOpenGroups(prev => ({ ...prev, [key]: !prev[key] }))
+  const addToTracker = (item: BucketItem) => onAddToTracker(bucket.id, item.id, item)
+  const deleteItem = (itemId: string) => onDeleteItem(bucket.id, itemId)
+  const setCategory = (itemId: string, cat: BucketCategory) => onSetItemCategory(bucket.id, itemId, cat)
 
   const submitItem = (e: React.FormEvent) => {
     e.preventDefault()
@@ -348,8 +438,11 @@ const BucketCard: React.FC<{
     if (!n || n <= 0) return
     const note = itemNote.trim()
     onAddItem(bucket.id, { amount: n, note, date: itemDate })
-    // Reveal where it landed
-    setOpenGroups(prev => ({ ...prev, [guessBucketCategory(note)]: true }))
+    // Reveal where it landed — the month, and its category in either layout
+    const monthKey = itemDate.slice(0, 7)
+    const cat = guessBucketCategory(note)
+    setOpenMonths(prev => ({ ...prev, [monthKey]: true }))
+    setOpenGroups(prev => ({ ...prev, [`${monthKey}:${cat}`]: true, [`all:${cat}`]: true }))
     setItemAmount('')
     setItemNote('')
     setItemDate(format(new Date(), 'yyyy-MM-dd'))
@@ -427,27 +520,36 @@ const BucketCard: React.FC<{
 
               {bucket.items.length === 0 ? (
                 <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-3">No expenses yet</p>
+              ) : singleMonth ? (
+                <CategoryGroupList
+                  items={bucket.items}
+                  scope="all"
+                  openGroups={openGroups}
+                  onToggleGroup={toggleGroup}
+                  onAddToTracker={addToTracker}
+                  onDeleteItem={deleteItem}
+                  onSetCategory={setCategory}
+                />
               ) : (
                 <div className="space-y-1.5">
-                  {groups.map(g => {
-                    const open = !!openGroups[g.key]
+                  {months.map(m => {
+                    const open = !!openMonths[m.key]
                     return (
-                      <div key={g.key} className="rounded-xl border border-slate-100 dark:border-slate-800 overflow-hidden">
+                      <div key={m.key} className="rounded-xl border border-slate-200 dark:border-slate-700/60 overflow-hidden">
                         <button
-                          onClick={() => setOpenGroups(prev => ({ ...prev, [g.key]: !open }))}
-                          className="w-full flex items-center gap-1.5 px-2.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
+                          onClick={() => setOpenMonths(prev => ({ ...prev, [m.key]: !open }))}
+                          className="w-full flex items-center gap-2 px-2.5 py-2 bg-slate-50/80 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left"
                         >
-                          <span className="text-xs">{g.emoji}</span>
-                          <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 truncate">
-                            {g.label}
+                          <span className="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-300 truncate">
+                            {monthLabel(m.key)}
                           </span>
-                          <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 rounded-full px-1.5 py-px flex-shrink-0">
-                            {g.items.length}
+                          <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-900 rounded-full px-1.5 py-px flex-shrink-0">
+                            {m.items.length}
                           </span>
-                          <span className="text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-300 ml-auto">
-                            {fmtDecimal(g.subtotal)}
+                          <span className="text-xs font-bold tabular-nums ml-auto" style={{ color: bucket.color }}>
+                            {fmtDecimal(m.subtotal)}
                           </span>
-                          <ChevronDown size={11} className={cn('text-slate-300 transition-transform flex-shrink-0', open && 'rotate-180')} />
+                          <ChevronDown size={12} className={cn('text-slate-400 transition-transform flex-shrink-0', open && 'rotate-180')} />
                         </button>
 
                         <AnimatePresence initial={false}>
@@ -456,17 +558,16 @@ const BucketCard: React.FC<{
                               initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
                               className="overflow-hidden"
                             >
-                              <div className="px-2.5 pb-1">
-                                {g.items.map(item => (
-                                  <BucketItemRow
-                                    key={item.id}
-                                    item={item}
-                                    pinnedPicker={g.key === 'other'}
-                                    onAddToTracker={i => onAddToTracker(bucket.id, i.id, i)}
-                                    onDelete={id => onDeleteItem(bucket.id, id)}
-                                    onSetCategory={(id, cat) => onSetItemCategory(bucket.id, id, cat)}
-                                  />
-                                ))}
+                              <div className="p-2">
+                                <CategoryGroupList
+                                  items={m.items}
+                                  scope={m.key}
+                                  openGroups={openGroups}
+                                  onToggleGroup={toggleGroup}
+                                  onAddToTracker={addToTracker}
+                                  onDeleteItem={deleteItem}
+                                  onSetCategory={setCategory}
+                                />
                               </div>
                             </motion.div>
                           )}
