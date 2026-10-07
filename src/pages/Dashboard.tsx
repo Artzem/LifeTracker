@@ -5,22 +5,25 @@ import { Modal } from '@/components/ui/Modal'
 import { PageLoader } from '@/components/ui/Spinner'
 import { Check, ChevronLeft, ChevronRight, Plus, Pencil, Trash2 } from '@/components/ui/Icons'
 import { PlanningEntryForm, type PlanningEntryValues } from '@/components/planner/PlanningEntryForm'
+import { TASK_STATUSES, TaskStatusSelect } from '@/components/planner/TaskStatusSelect'
 import { useTasks } from '@/hooks/useTasks'
 import { useAuth } from '@/context/AuthContext'
 import { cn } from '@/utils/helpers'
 import { PRIORITY_CONFIG } from '@/utils/constants'
 import { isPlanningEntry, matchesPlanningPeriod, planningDate, planningDetails, sortPlanningEntries, type PlanningScope } from '@/utils/monthlyPlanner'
-import type { Task } from '@/types'
+import type { Task, TaskStatus } from '@/types'
 
 const filterLabels = { all: 'All', day: 'Day', week: 'Week', month: 'Month', anytime: 'Anytime' }
 
 export const Dashboard: React.FC = () => {
   const { user } = useAuth()
-  const { tasks, loading, error, createTask, updateTask, toggleTask, deleteTask } = useTasks()
+  const { tasks, loading, error, createTask, updateTask, deleteTask } = useTasks()
   const [selectedDate, setSelectedDate] = useState(() => format(new Date(), 'yyyy-MM-dd'))
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
   const [filter, setFilter] = useState<PlanningScope | 'all'>('all')
-  const [showCompleted, setShowCompleted] = useState(false)
+  const [showCompleted, setShowCompleted] = useState(true)
+  const [overviewPeriod, setOverviewPeriod] = useState<'day' | 'week' | 'month'>('month')
+  const [statusFilter, setStatusFilter] = useState<TaskStatus | 'all'>('all')
   const [search, setSearch] = useState('')
   const [editor, setEditor] = useState<{ entry: Task | null; kind: 'task' | 'note' } | null>(null)
   const [actionError, setActionError] = useState('')
@@ -29,6 +32,7 @@ export const Dashboard: React.FC = () => {
 
   const entries = useMemo(() => tasks.filter(isPlanningEntry).sort(sortPlanningEntries), [tasks])
   const visible = entries.filter(task => {
+    if (statusFilter !== 'all' && (planningDetails(task)?.kind === 'note' || task.status !== statusFilter)) return false
     if (!showCompleted && task.status === 'done' && planningDetails(task)?.kind !== 'note') return false
     if (search && !`${task.title} ${task.description ?? ''}`.toLowerCase().includes(search.toLowerCase())) return false
     return filter === 'all' || matchesPlanningPeriod(task, filter, selectedDate)
@@ -49,6 +53,18 @@ export const Dashboard: React.FC = () => {
   const openCount = monthEntries.filter(t => t.status !== 'done' && planningDetails(t)?.kind !== 'note').length
   const noteCount = monthEntries.filter(t => planningDetails(t)?.kind === 'note').length
 
+  const overviewTasks = entries.filter(task => planningDetails(task)?.kind !== 'note' && matchesPlanningPeriod(task, overviewPeriod, selectedDate))
+  const overviewLabel = overviewPeriod === 'day' ? format(parseISO(selectedDate), 'MMMM d, yyyy')
+    : overviewPeriod === 'month' ? format(parseISO(selectedDate), 'MMMM yyyy')
+    : `${format(startOfWeek(parseISO(selectedDate), { weekStartsOn: 1 }), 'MMM d')} – ${format(endOfWeek(parseISO(selectedDate), { weekStartsOn: 1 }), 'MMM d, yyyy')}`
+  const viewOverview = (period: 'day' | 'week' | 'month', status: TaskStatus | 'all' = 'all') => {
+    setOverviewPeriod(period)
+    setFilter(period)
+    setStatusFilter(status)
+    setSearch('')
+    setShowCompleted(true)
+  }
+
   const save = async (values: PlanningEntryValues) => {
     if (!user) throw new Error('Please sign in')
     if (editor?.entry) {
@@ -58,10 +74,13 @@ export const Dashboard: React.FC = () => {
         position: tasks.length, completed_at: null })
     }
   }
-  const act = async (task: Task, action: 'toggle' | 'delete') => {
+  const act = async (task: Task, action: TaskStatus | 'delete') => {
     setActionError('')
     setBusy(task.id)
-    try { await (action === 'toggle' ? toggleTask(task.id) : deleteTask(task.id)) }
+    try {
+      if (action === 'delete') await deleteTask(task.id)
+      else await updateTask(task.id, { status: action, completed_at: action === 'done' ? new Date().toISOString() : null })
+    }
     catch { setActionError('Could not update this entry. Please try again.') }
     finally { setBusy(null) }
   }
@@ -86,7 +105,7 @@ export const Dashboard: React.FC = () => {
               <button onClick={() => setEditor({ entry: null, kind: 'task' })} className="flex items-center gap-1 rounded-xl bg-violet-600 hover:bg-violet-700 px-3 py-2 text-xs font-semibold text-white"><Plus size={13} /> Add task</button>
             </div>
             <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 dark:bg-slate-800/70 p-1">
-              {(Object.keys(filterLabels) as (PlanningScope | 'all')[]).map(value => <button key={value} onClick={() => setFilter(value)} aria-pressed={filter === value} className={cn('flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold', filter === value ? 'bg-white dark:bg-slate-700 text-violet-600 dark:text-violet-300 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200')}>{filterLabels[value]}</button>)}
+              {(Object.keys(filterLabels) as (PlanningScope | 'all')[]).map(value => <button key={value} onClick={() => { setFilter(value); setStatusFilter('all'); if (value === 'day' || value === 'week' || value === 'month') setOverviewPeriod(value) }} aria-pressed={filter === value} className={cn('flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold', filter === value ? 'bg-white dark:bg-slate-700 text-violet-600 dark:text-violet-300 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200')}>{filterLabels[value]}</button>)}
             </div>
             <input aria-label="Search tasks and notes" value={search} onChange={e => setSearch(e.target.value)} placeholder="Find a task or note…" className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm text-slate-800 dark:text-slate-200 outline-none focus:border-violet-400" />
             <div className="flex justify-between items-center text-xs">
@@ -103,7 +122,7 @@ export const Dashboard: React.FC = () => {
                 const overdue = !!date && date < today && !done && !isNote
                 return <article key={task.id} className={cn('rounded-xl border p-3', isNote ? 'border-amber-200/70 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-950/10' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900')}>
                   <div className="flex items-start gap-2.5">
-                    {!isNote && <button disabled={busy === task.id} onClick={() => act(task, 'toggle')} aria-label={`${done ? 'Reopen' : 'Complete'} ${task.title}`} className={cn('mt-0.5 w-4 h-4 shrink-0 rounded-full border-2 flex items-center justify-center disabled:opacity-40', done ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600 hover:border-violet-500')}>{done && <Check size={10} />}</button>}
+                    {!isNote && <button disabled={busy !== null} onClick={() => act(task, done ? 'todo' : 'done')} aria-label={`${done ? 'Reopen' : 'Complete'} ${task.title}`} className={cn('mt-0.5 w-4 h-4 shrink-0 rounded-full border-2 flex items-center justify-center disabled:opacity-40', done ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600 hover:border-violet-500')}>{done && <Check size={10} />}</button>}
                     <button onClick={() => setEditor({ entry: task, kind: isNote ? 'note' : 'task' })} className="min-w-0 flex-1 text-left"><p className={cn('text-sm font-semibold break-words', done ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-200')}>{task.title}</p>{task.description && <p className="mt-1 text-xs text-slate-400 whitespace-pre-wrap break-words line-clamp-3">{task.description}</p>}</button>
                   </div>
                   <div className="mt-3 flex items-center flex-wrap gap-1.5">
@@ -111,13 +130,31 @@ export const Dashboard: React.FC = () => {
                     {isNote && <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">Note</span>}
                     <span className="text-[10px] text-slate-400">{details ? ({day:'Day',week:'Week',month:'Month',anytime:'Anytime'})[details.scope] : task.due_date ? 'Day' : 'Anytime'}{date ? ` · ${format(parseISO(date), 'MMM d')}` : ''}</span>
                     {task.due_date && <span className={cn('text-[10px]', overdue ? 'text-rose-500' : 'text-slate-400')}>{overdue ? 'Overdue' : 'Due'} {format(parseISO(task.due_date), 'MMM d')}</span>}
-                    <div className="ml-auto flex gap-1"><button onClick={() => setEditor({ entry: task, kind: isNote ? 'note' : 'task' })} aria-label={`Edit ${task.title}`} className="p-1 text-slate-400 hover:text-violet-500"><Pencil size={12} /></button><button disabled={busy === task.id} onClick={() => act(task, 'delete')} aria-label={`Delete ${task.title}`} className="p-1 text-slate-400 hover:text-rose-500 disabled:opacity-40"><Trash2 size={12} /></button></div>
+                    <div className="ml-auto flex items-center gap-1">
+                      {!isNote && <TaskStatusSelect title={task.title} value={task.status} disabled={busy !== null} onChange={status => act(task, status)} />}
+                      <button onClick={() => setEditor({ entry: task, kind: isNote ? 'note' : 'task' })} aria-label={`Edit ${task.title}`} className="p-1 text-slate-400 hover:text-violet-500"><Pencil size={12} /></button><button disabled={busy !== null} onClick={() => act(task, 'delete')} aria-label={`Delete ${task.title}`} className="p-1 text-slate-400 hover:text-rose-500 disabled:opacity-40"><Trash2 size={12} /></button></div>
                   </div>
                 </article>
               })}
             </div>
           </aside>
 
+          <div className="min-w-0 space-y-5">
+          <section className="card p-4 sm:p-5" aria-label="Task overview">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div><h2 className="font-bold text-slate-900 dark:text-slate-100">Task overview</h2><p className="mt-1 text-xs text-slate-400">{overviewLabel}</p></div>
+              <div className="flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                {(['day', 'week', 'month'] as const).map(period => <button key={period} aria-pressed={overviewPeriod === period} onClick={() => viewOverview(period)} className={cn('px-3 py-1.5 rounded-lg text-xs font-semibold capitalize', overviewPeriod === period ? 'bg-white dark:bg-slate-700 text-violet-600 dark:text-violet-300 shadow-sm' : 'text-slate-400')}>{period}</button>)}
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {TASK_STATUSES.map(status => <button key={status.value} onClick={() => viewOverview(overviewPeriod, status.value)} aria-pressed={filter === overviewPeriod && statusFilter === status.value} className={cn('rounded-xl p-3 text-left border border-transparent transition-colors', status.color, filter === overviewPeriod && statusFilter === status.value && 'ring-2 ring-current')}>
+                <span className="flex items-center gap-1.5 text-[10px] sm:text-xs font-semibold"><span className={cn('w-2 h-2 rounded-full shrink-0', status.dot)} />{status.label}</span>
+                <span className="mt-1 block text-2xl font-bold tabular-nums">{overviewTasks.filter(task => task.status === status.value).length}</span>
+              </button>)}
+            </div>
+            <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-slate-400"><span>Click a status to see its tasks in the left panel.</span><button onClick={() => viewOverview(overviewPeriod)} className="font-semibold text-violet-600 dark:text-violet-400">View all {overviewTasks.length} tasks</button></div>
+          </section>
           <section className="card overflow-hidden min-w-0" aria-label="Monthly calendar">
             <div className="flex flex-wrap justify-between items-center gap-3 p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800">
               <div><h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">{format(month, 'MMMM yyyy')}</h2><p className="mt-1 text-xs text-slate-400">{openCount} tasks to do · {noteCount} notes</p></div>
@@ -132,8 +169,15 @@ export const Dashboard: React.FC = () => {
                     const dayEntries = (byDate.get(key) ?? []).filter(t => showCompleted || t.status !== 'done' || planningDetails(t)?.kind === 'note')
                     const selected = key === selectedDate
                     return <div key={key} className={cn('min-h-[115px] sm:min-h-[130px] border-b border-r border-slate-100 dark:border-slate-800/80 p-1.5', !isSameMonth(day, month) && 'bg-slate-50/60 dark:bg-slate-950/40', selected && 'bg-violet-50/70 dark:bg-violet-950/20 ring-1 ring-inset ring-violet-300 dark:ring-violet-800')}>
-                      <div className="flex items-center justify-between mb-1"><button aria-label={`Show plans for ${format(day, 'MMMM d, yyyy')}`} aria-pressed={selected} onClick={() => {setSelectedDate(key);setFilter('day')}} className={cn('w-7 h-7 rounded-full text-xs font-semibold', key === today ? 'bg-violet-600 text-white' : isSameMonth(day, month) ? 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' : 'text-slate-300 dark:text-slate-600')}>{format(day,'d')}</button><button aria-label={`Add task for ${format(day,'MMMM d')}`} onClick={() => {setSelectedDate(key);setEditor({entry:null,kind:'task'})}} className="p-1 text-slate-300 dark:text-slate-600 hover:text-violet-500"><Plus size={11} /></button></div>
-                      <div className="space-y-1">{dayEntries.slice(0,3).map(task => <button key={task.id} onClick={() => {setSelectedDate(key);setEditor({entry:task,kind:planningDetails(task)?.kind ?? 'task'})}} title={task.title} className={cn('w-full flex items-center gap-1 rounded-md px-1.5 py-1 text-left text-[10px] font-medium', planningDetails(task)?.kind === 'note' ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400' : task.status === 'done' ? 'text-slate-400 line-through bg-slate-50 dark:bg-slate-800/30' : 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300')}><span className={cn('h-1 w-1 shrink-0 rounded-full',PRIORITY_CONFIG[task.priority].dot)} /><span className="truncate">{task.title}</span></button>)}{dayEntries.length > 3 && <button onClick={() => {setSelectedDate(key);setFilter('day')}} className="px-1 text-[10px] text-slate-400">+{dayEntries.length-3} more</button>}</div>
+                      <div className="flex items-center justify-between mb-1"><button aria-label={`Show plans for ${format(day, 'MMMM d, yyyy')}`} aria-pressed={selected} onClick={() => {setSelectedDate(key);viewOverview('day')}} className={cn('w-7 h-7 rounded-full text-xs font-semibold', key === today ? 'bg-violet-600 text-white' : isSameMonth(day, month) ? 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' : 'text-slate-300 dark:text-slate-600')}>{format(day,'d')}</button><button aria-label={`Add task for ${format(day,'MMMM d')}`} onClick={() => {setSelectedDate(key);setEditor({entry:null,kind:'task'})}} className="p-1 text-slate-300 dark:text-slate-600 hover:text-violet-500"><Plus size={11} /></button></div>
+                      <div className="space-y-1">{dayEntries.slice(0,3).map(task => {
+                        const isNote = planningDetails(task)?.kind === 'note'
+                        const status = TASK_STATUSES.find(item => item.value === task.status) ?? TASK_STATUSES[0]
+                        return <div key={task.id} className={cn('flex items-center rounded-md', isNote ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400' : status.color)}>
+                          <button onClick={() => {setSelectedDate(key);setEditor({entry:task,kind:isNote ? 'note' : 'task'})}} title={task.title} className={cn('min-w-0 flex-1 px-1.5 py-1 text-left text-[10px] font-medium truncate', !isNote && task.status === 'done' && 'line-through')}>{task.title}</button>
+                          {!isNote && <TaskStatusSelect compact title={task.title} value={task.status} disabled={busy !== null} onChange={value => act(task, value)} />}
+                        </div>
+                      })}{dayEntries.length > 3 && <button onClick={() => {setSelectedDate(key);viewOverview('day')}} className="px-1 text-[10px] text-slate-400">+{dayEntries.length-3} more</button>}</div>
                     </div>
                   })}
                 </div>
@@ -141,6 +185,7 @@ export const Dashboard: React.FC = () => {
             </div>
             <p className="p-4 text-[11px] text-slate-400">Click a day to see its plans. Week and month plans appear at the end of their period; deadlines appear on their date.</p>
           </section>
+          </div>
         </div>
       </div>
       <Modal open={!!editor} onClose={() => setEditor(null)} title={editor?.entry ? 'Edit entry' : editor?.kind === 'note' ? 'New note' : 'New task'}>
