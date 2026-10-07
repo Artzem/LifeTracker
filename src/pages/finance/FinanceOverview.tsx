@@ -187,6 +187,8 @@ const ChartTooltip = ({ active, payload, label }: any) => {
 
 const CategoryDetail: React.FC<{
   category: string
+  incomeCategories: FinanceCategory[]
+  expenseCategories: FinanceCategory[]
   type: TransactionType
   month: string
   transactions: Transaction[]
@@ -194,7 +196,7 @@ const CategoryDetail: React.FC<{
   onDelete: (id: string) => void
   onEdit: (id: string, patch: Partial<Omit<Transaction, 'id'>>) => void
   onAdd: (tx: Omit<Transaction, 'id'>) => void
-}> = ({ category, type, month, transactions, onClose, onDelete, onEdit, onAdd }) => {
+}> = ({ category, type, incomeCategories, expenseCategories, month, transactions, onClose, onDelete, onEdit, onAdd }) => {
   const items = transactions
     .filter(t => t.type === type && t.category === category && monthKey(t.date) === month)
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -236,7 +238,10 @@ const CategoryDetail: React.FC<{
     setAdding(false)
   }
 
-  const emoji = categoryEmoji('expense', category)
+  const isIncome = type === 'income'
+  const emoji = categoryEmoji(type, category, incomeCategories, expenseCategories)
+  const actionColor = isIncome ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-rose-500 hover:bg-rose-600'
+  const focusColor = isIncome ? 'focus:border-emerald-400' : 'focus:border-rose-400'
 
   return (
     <motion.div
@@ -254,22 +259,22 @@ const CategoryDetail: React.FC<{
         </div>
 
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-950/30 flex items-center justify-center text-3xl">
+          <div className={cn('w-14 h-14 rounded-2xl flex items-center justify-center text-3xl', isIncome ? 'bg-emerald-50 dark:bg-emerald-950/30' : 'bg-rose-50 dark:bg-rose-950/30')}>
             {emoji}
           </div>
           <div>
             <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100">{category}</h1>
             <p className="text-sm text-slate-400 mt-0.5">
-              {fmt(total)} spent · {items.length} transaction{items.length !== 1 ? 's' : ''} this month
+              {fmt(total)} {isIncome ? 'earned' : 'spent'} · {items.length} transaction{items.length !== 1 ? 's' : ''} this month
             </p>
           </div>
         </div>
 
-        {/* Add expense button */}
+        {/* Add transaction button */}
         {!adding && (
           <button onClick={() => setAdding(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-semibold transition-colors">
-            <Plus size={14} /> Add Expense
+            className={cn('flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm font-semibold transition-colors', actionColor)}>
+            <Plus size={14} /> {isIncome ? 'Add Income' : 'Add Expense'}
           </button>
         )}
 
@@ -287,17 +292,17 @@ const CategoryDetail: React.FC<{
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">$</span>
                   <input autoFocus type="number" min="0" step="0.01" placeholder="0.00"
                     value={addAmount} onChange={e => setAddAmount(e.target.value)}
-                    className="w-full pl-7 pr-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-rose-400" />
+                    className={cn('w-full pl-7 pr-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700', focusColor)} />
                 </div>
                 <input type="text" placeholder="Note (optional)"
                   value={addNote} onChange={e => setAddNote(e.target.value)}
-                  className="flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-rose-400 placeholder:text-slate-300" />
+                  className={cn('flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 placeholder:text-slate-300', focusColor)} />
                 <input type="date" value={addDate} onChange={e => setAddDate(e.target.value)}
                   className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-sm outline-none border border-slate-200 dark:border-slate-700" />
               </div>
               <div className="flex gap-2">
                 <button type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-bold transition-colors">Add</button>
+                  className={cn('flex-1 py-2.5 rounded-xl text-white text-sm font-bold transition-colors', actionColor)}>Add</button>
                 <button type="button" onClick={() => setAdding(false)}
                   className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-sm transition-colors hover:bg-slate-200 dark:hover:bg-slate-700">Cancel</button>
               </div>
@@ -308,7 +313,7 @@ const CategoryDetail: React.FC<{
         {/* Transaction list */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/60">
           {items.length === 0 ? (
-            <p className="text-sm text-slate-400 text-center py-10">No expenses in {category} this month.</p>
+            <p className="text-sm text-slate-400 text-center py-10">No {isIncome ? 'income' : 'expenses'} in {category} this month.</p>
           ) : (
             items.map(tx => (
               <div key={tx.id} className="group px-5 py-3">
@@ -342,8 +347,8 @@ const CategoryDetail: React.FC<{
                       <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">{tx.note || category}</p>
                       <p className="text-[11px] text-slate-400">{format(new Date(tx.date + 'T12:00:00'), 'MMM d, yyyy')}</p>
                     </div>
-                    <span className="text-sm font-bold tabular-nums text-rose-500 dark:text-rose-400">
-                      −{fmtDecimal(tx.amount)}
+                    <span className={cn('text-sm font-bold tabular-nums', tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400')}>
+                      {tx.type === 'income' ? '+' : '−'}{fmtDecimal(tx.amount)}
                     </span>
                     <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                       <button onClick={() => openEdit(tx)}
@@ -548,6 +553,8 @@ export const FinanceOverview: React.FC = () => {
         <CategoryDetail
           category={selectedCategory}
           type={selectedCategoryType}
+          incomeCategories={incomeCategories}
+          expenseCategories={expenseCategories}
           month={viewMonth}
           transactions={transactions}
           onClose={() => setSelectedCategory(null)}
