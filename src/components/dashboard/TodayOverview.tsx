@@ -1,33 +1,25 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { ArrowRight, CheckSquare, Flame } from '@/components/ui/Icons'
+import { ArrowRight, CheckSquare } from '@/components/ui/Icons'
 import { Card, CardHeader } from '@/components/ui/Card'
 import { cn } from '@/utils/helpers'
 import { formatDate, getDueDateColor } from '@/utils/dates'
 import { PRIORITY_CONFIG } from '@/utils/constants'
-import type { Task, Habit } from '@/types'
-import { todayISO } from '@/utils/dates'
+import type { Task } from '@/types'
 
 interface TodayOverviewProps {
   todayTasks: Task[]
   overdueTasks: Task[]
-  habits: Habit[]
   onCompleteTask: (id: string) => void
-  onToggleHabit: (id: string) => void
-  isHabitCompleted: (id: string) => boolean
 }
 
 export const TodayOverview: React.FC<TodayOverviewProps> = ({
   todayTasks,
   overdueTasks,
-  habits,
   onCompleteTask,
-  onToggleHabit,
-  isHabitCompleted,
 }) => {
   const allTasks = [...overdueTasks.slice(0, 2), ...todayTasks.slice(0, 3)]
-  const displayHabits = habits.slice(0, 5)
 
   return (
     <div className="space-y-4">
@@ -76,58 +68,6 @@ export const TodayOverview: React.FC<TodayOverviewProps> = ({
         )}
       </Card>
 
-      {/* Today's Habits */}
-      <Card>
-        <CardHeader
-          title="Today's Habits"
-          description={`${habits.filter(h => isHabitCompleted(h.id)).length}/${habits.length} completed`}
-          action={
-            <Link to="/habits" className="text-xs text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1">
-              View all <ArrowRight className="h-3 w-3" />
-            </Link>
-          }
-        />
-
-        {displayHabits.length === 0 ? (
-          <div className="text-center py-6">
-            <Flame className="h-8 w-8 text-slate-200 dark:text-slate-700 mx-auto mb-2" />
-            <p className="text-sm text-slate-400 dark:text-slate-500">No habits tracked yet</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {displayHabits.map((habit, i) => {
-              const done = isHabitCompleted(habit.id)
-              return (
-                <motion.div
-                  key={habit.id}
-                  initial={{ opacity: 0, x: -4 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.05 }}
-                  className="flex items-center gap-2.5"
-                >
-                  <span className="text-base leading-none flex-shrink-0">{habit.icon}</span>
-                  <p className={cn(
-                    'flex-1 text-sm truncate',
-                    done ? 'line-through text-slate-400 dark:text-slate-600' : 'text-slate-800 dark:text-slate-200'
-                  )}>
-                    {habit.name}
-                  </p>
-                  <button
-                    onClick={() => onToggleHabit(habit.id)}
-                    className={cn(
-                      'w-6 h-6 rounded-full flex items-center justify-center transition-all flex-shrink-0',
-                      done ? 'text-white' : 'border-2 border-slate-200 dark:border-slate-700 hover:border-slate-400'
-                    )}
-                    style={done ? { backgroundColor: habit.color } : {}}
-                  >
-                    {done && <span className="text-[10px] font-bold">✓</span>}
-                  </button>
-                </motion.div>
-              )
-            })}
-          </div>
-        )}
-      </Card>
     </div>
   )
 }

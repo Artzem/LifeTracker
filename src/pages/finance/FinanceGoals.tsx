@@ -403,6 +403,10 @@ const BucketCard: React.FC<{
 export const FinanceGoals: React.FC = () => {
   const { buckets, addBucket, deleteBucket, addBucketItem, deleteBucketItem, markBucketItemAdded, setBucketItemCategory } = useFinance()
   const [addingBucket, setAddingBucket] = useState(false)
+  const totalSpent = buckets.reduce(
+    (total, bucket) => total + bucket.items.reduce((subtotal, item) => subtotal + item.amount, 0),
+    0,
+  )
 
   const handleAddToTracker = (bucketId: string, itemId: string, item: BucketItem) => {
     markBucketItemAdded(bucketId, itemId, {
@@ -427,6 +431,11 @@ export const FinanceGoals: React.FC = () => {
             className="flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white transition-colors">
             <Plus size={15} /> New Trip
           </button>
+        </div>
+
+        <div className="rounded-2xl border border-cyan-200 dark:border-cyan-900/50 bg-cyan-50 dark:bg-cyan-950/20 p-5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total spent across all trips & events</p>
+          <p className="mt-1 text-3xl font-bold tabular-nums text-cyan-600 dark:text-cyan-400">{fmtDecimal(totalSpent)}</p>
         </div>
 
         <AnimatePresence initial={false}>

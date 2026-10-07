@@ -6,7 +6,6 @@ import {
   parseISO, isValid, isSameDay,
 } from 'date-fns'
 import { useTasks } from '@/hooks/useTasks'
-import { useHabits } from '@/hooks/useHabits'
 import { useAuth } from '@/context/AuthContext'
 import { ChevronLeft, ChevronRight, Plus, Check, X, Copy, Trash2, Pencil, GripVertical } from '@/components/ui/Icons'
 import { TimeScrollInput } from '@/components/ui/TimeScrollInput'
@@ -30,10 +29,6 @@ function isReactTask(task: Task): boolean {
 
 function isDataCampTask(task: Task): boolean {
   return task.recurrence_pattern === 'category:datacamp' || /datacamp/i.test(task.title)
-}
-
-function isSpiritualTask(task: Task): boolean {
-  return task.recurrence_pattern === 'category:spiritual'
 }
 
 // ── Time helpers ──────────────────────────────────────────────────────────────
@@ -244,24 +239,6 @@ const QuickAddRow: React.FC<{
   )
 }
 
-// ── Habit row ─────────────────────────────────────────────────────────────────
-
-const HabitRow: React.FC<{ name: string; icon: string; color: string; done: boolean; onToggle: () => void }> =
-  ({ name, icon, color, done, onToggle }) => (
-    <button onClick={onToggle}
-      className="w-full flex items-center gap-3 py-2.5 px-1 border-b border-slate-100 dark:border-slate-800/60 last:border-0 group text-left"
-    >
-      <div className={cn('w-5 h-5 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-all', done ? 'scale-105' : 'group-hover:scale-110')}
-        style={done ? { background: color, borderColor: color } : { borderColor: '#cbd5e1' }}>
-        {done && <Check size={10} className="text-white" />}
-      </div>
-      <span className="text-base">{icon}</span>
-      <span className={cn('text-sm font-medium transition-colors', done ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-200')}>
-        {name}
-      </span>
-    </button>
-  )
-
 // ── Template panel ────────────────────────────────────────────────────────────
 
 const TemplatePanel: React.FC<{
@@ -319,7 +296,6 @@ export const WeeklyPlanner: React.FC = () => {
     createTask, updateTask, deleteTask, toggleTask, clearDay, shiftSchedule,
     reorderTasks, templates, saveTemplate, applyTemplate, deleteTemplate,
   } = useTasks()
-  const { habits, loading: habitsLoading, createHabit, toggleDate, isCompletedOnDate } = useHabits()
 
   const [selectedDate, setSelectedDate] = useState(new Date())
   const [weekStart, setWeekStart]       = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }))
@@ -337,7 +313,7 @@ export const WeeklyPlanner: React.FC = () => {
   const dayTasks = useMemo(() =>
     tasks
       .filter(t => {
-        if (!t.due_date || t.recurrence_pattern?.startsWith('template:')) return false
+        if (!t.due_date || t.recurrence_pattern?.startsWith('template:') || t.recurrence_pattern?.startsWith('planner:')) return false
         const d = parseISO(t.due_date)
         return isValid(d) && isSameDay(d, selectedDate)
       })
@@ -354,7 +330,6 @@ export const WeeklyPlanner: React.FC = () => {
     [tasks, selectedDate]
   )
 
-  const dailyHabits = habits.filter(h => h.frequency === 'daily')
 
   const handleAddTask = async (title: string, from: string, to: string, category: string | null = null, notes = '') => {
     if (!user) return
@@ -392,19 +367,6 @@ export const WeeklyPlanner: React.FC = () => {
     return null
   }
 
-  const handleSpiritualToggle = async (taskId: string) => {
-    const task = tasks.find(t => t.id === taskId)
-    if (!task) return
-    const spiritualHabit = habits.find(h => /spiritual/i.test(h.name))
-    const taskBecomingDone = task.status !== 'done'
-    await toggleTask(taskId)
-    if (spiritualHabit) {
-      const habitDone = isCompletedOnDate(spiritualHabit.id, dateKey)
-      if (taskBecomingDone && !habitDone) await toggleDate(spiritualHabit.id, dateKey)
-      if (!taskBecomingDone && habitDone) await toggleDate(spiritualHabit.id, dateKey)
-    }
-  }
-
   const handleDragEnd = (result: DropResult) => {
     setDragging(false)
     if (!result.destination || result.destination.index === result.source.index) return
@@ -430,7 +392,6 @@ export const WeeklyPlanner: React.FC = () => {
 
   const doneTasks  = dayTasks.filter(t => t.status === 'done').length
   const totalTasks = dayTasks.length
-  const doneHabits = dailyHabits.filter(h => isCompletedOnDate(h.id, dateKey)).length
   const hasTimed   = dayTasks.some(t => parseTime(t.description).rawFrom !== '')
 
   return (
@@ -444,9 +405,7 @@ export const WeeklyPlanner: React.FC = () => {
               {format(selectedDate, 'EEEE, MMMM d')}
             </h1>
             <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">
-              {totalTasks > 0
-                ? `${doneTasks}/${totalTasks} tasks · ${doneHabits}/${dailyHabits.length} habits`
-                : `${doneHabits}/${dailyHabits.length} habits`}
+              {`${doneTasks}/${totalTasks} tasks`}
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -507,7 +466,7 @@ export const WeeklyPlanner: React.FC = () => {
                   ) : (
                     dayTasks.filter(t => !parseTime(t.description).rawFrom).map((task) => (
                       <div key={task.id} className="flex items-start gap-2 p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/30">
-                        <button onClick={() => isSpiritualTask(task) ? handleSpiritualToggle(task.id) : toggleTask(task.id)}
+                        <button onClick={() => toggleTask(task.id)}
                           className={cn(
                             'w-4 h-4 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-all mt-0.5',
                             task.status === 'done' ? 'bg-emerald-500 border-emerald-500' : 'border-slate-300 dark:border-slate-600'
@@ -530,7 +489,7 @@ export const WeeklyPlanner: React.FC = () => {
             </section>
           </div>
 
-          {/* Schedule, Hourly log, Habits - Right columns */}
+          {/* Schedule and hourly log - Right columns */}
           <div className="lg:col-span-2 space-y-6 sm:space-y-8">
 
           {/* Schedule */}
@@ -643,7 +602,7 @@ export const WeeklyPlanner: React.FC = () => {
                                   ) : (
                                     <TaskRow
                                       task={task}
-                                      onToggle={isSpiritualTask(task) ? handleSpiritualToggle : toggleTask}
+                                      onToggle={toggleTask}
                                       onDelete={deleteTask}
                                       onUpdate={(id, title, from, to, category, notes) => handleUpdateTask(id, title, from, to, category, notes)}
                                       getAutoTitle={getAutoTitle}
@@ -691,23 +650,6 @@ export const WeeklyPlanner: React.FC = () => {
           <section>
             <h2 className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-3">Hourly Log</h2>
             <HourlyLog date={dateKey} />
-          </section>
-
-          {/* Daily habits */}
-          <section>
-            <h2 className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-3">Daily Habits</h2>
-            {habitsLoading ? (
-              <div className="py-4 flex justify-center">
-                <div className="w-4 h-4 rounded-full border-2 border-violet-400 border-t-transparent animate-spin" />
-              </div>
-            ) : (
-              dailyHabits.map(habit => (
-                <HabitRow key={habit.id} name={habit.name} icon={habit.icon} color={habit.color}
-                  done={isCompletedOnDate(habit.id, dateKey)}
-                  onToggle={() => toggleDate(habit.id, dateKey)}
-                />
-              ))
-            )}
           </section>
 
           </div>

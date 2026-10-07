@@ -1,6 +1,6 @@
 import React from 'react'
 import { motion } from 'framer-motion'
-import { CheckSquare, Flame, Target, Zap, TrendingUp, Award } from '@/components/ui/Icons'
+import { CheckSquare, Target, Zap, TrendingUp } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
 
 interface StatCardProps {
@@ -44,20 +44,14 @@ const StatCard: React.FC<StatCardProps> = ({
 
 interface StatsGridProps {
   tasksToday: number
-  habitsToday: number
-  totalHabits: number
   activeGoals: number
   productivityScore: number
-  habitConsistency: number
 }
 
 export const StatsGrid: React.FC<StatsGridProps> = ({
   tasksToday,
-  habitsToday,
-  totalHabits,
   activeGoals,
   productivityScore,
-  habitConsistency,
 }) => {
   const stats = [
     {
@@ -69,28 +63,12 @@ export const StatsGrid: React.FC<StatsGridProps> = ({
       bgColor: 'bg-brand-50 dark:bg-brand-950/40',
     },
     {
-      title: 'Habits Done',
-      value: `${habitsToday}/${totalHabits}`,
-      subtitle: 'today',
-      icon: Flame,
-      color: '#f97316',
-      bgColor: 'bg-orange-50 dark:bg-orange-950/30',
-    },
-    {
       title: 'Active Goals',
       value: activeGoals,
       subtitle: 'in progress',
       icon: Target,
       color: '#06b6d4',
       bgColor: 'bg-cyan-50 dark:bg-cyan-950/30',
-    },
-    {
-      title: 'Habit Consistency',
-      value: `${habitConsistency}%`,
-      subtitle: 'today',
-      icon: Award,
-      color: '#10b981',
-      bgColor: 'bg-emerald-50 dark:bg-emerald-950/30',
     },
     {
       title: 'Productivity Score',
@@ -103,7 +81,7 @@ export const StatsGrid: React.FC<StatsGridProps> = ({
   ]
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
       {stats.map((stat, i) => (
         <StatCard key={stat.title} {...stat} index={i} />
       ))}

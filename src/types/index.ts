@@ -1,6 +1,5 @@
 export type Priority = 'low' | 'medium' | 'high' | 'urgent'
 export type TaskStatus = 'todo' | 'in_progress' | 'done'
-export type HabitFrequency = 'daily' | 'weekly'
 export type GoalStatus = 'active' | 'completed' | 'paused'
 
 export interface Profile {
@@ -25,30 +24,6 @@ export interface Task {
   completed_at: string | null
   created_at: string
   updated_at: string
-}
-
-export interface Habit {
-  id: string
-  user_id: string
-  name: string
-  description: string | null
-  frequency: HabitFrequency
-  target_days: number[]
-  color: string
-  icon: string
-  streak: number
-  longest_streak: number
-  created_at: string
-  updated_at: string
-  logs?: HabitLog[]
-}
-
-export interface HabitLog {
-  id: string
-  habit_id: string
-  user_id: string
-  completed_date: string
-  created_at: string
 }
 
 export interface Goal {
@@ -81,11 +56,8 @@ export interface Milestone {
 export interface Analytics {
   tasksCompletedToday: number
   tasksCompletedThisWeek: number
-  habitsCompletedToday: number
-  habitConsistencyScore: number
   activeGoals: number
   goalsCompletedThisMonth: number
   productivityScore: number
   weeklyTaskData: { day: string; completed: number; total: number }[]
-  habitStreakData: { name: string; streak: number; color: string }[]
 }

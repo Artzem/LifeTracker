@@ -13,10 +13,10 @@ export const AuthLayout: React.FC = () => (
         </div>
         <h1 className="text-4xl font-bold text-white mb-3 tracking-tight">LifeTracker</h1>
         <p className="text-brand-200 text-lg mb-8 text-balance max-w-xs">
-          Your personal productivity OS. Track habits, crush goals, master your time.
+          Your personal productivity OS. Plan tasks, reach goals, master your time.
         </p>
         <div className="grid grid-cols-3 gap-4 max-w-xs mx-auto">
-          {['Tasks', 'Habits', 'Goals'].map(item => (
+          {['Tasks', 'Finances', 'Goals'].map(item => (
             <div key={item} className="bg-white/10 backdrop-blur-sm rounded-xl p-3 text-center">
               <p className="text-white text-xs font-medium">{item}</p>
             </div>

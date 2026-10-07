@@ -13,7 +13,6 @@ const AuthLayout = lazy(() => import('@/layouts/AuthLayout').then(m => ({ defaul
 const WeeklyPlanner = lazy(() => import('@/pages/WeeklyPlanner').then(m => ({ default: m.WeeklyPlanner })))
 const Dashboard  = lazy(() => import('@/pages/Dashboard').then(m => ({ default: m.Dashboard })))
 const Tasks      = lazy(() => import('@/pages/Tasks').then(m => ({ default: m.Tasks })))
-const Habits     = lazy(() => import('@/pages/Habits').then(m => ({ default: m.Habits })))
 const Goals      = lazy(() => import('@/pages/Goals').then(m => ({ default: m.Goals })))
 const Analytics  = lazy(() => import('@/pages/Analytics').then(m => ({ default: m.Analytics })))
 const Settings   = lazy(() => import('@/pages/Settings').then(m => ({ default: m.Settings })))
@@ -49,7 +48,7 @@ const AppRoutes: React.FC = () => (
         <Route path="/weekly"    element={<WeeklyPlanner />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/tasks"     element={<Tasks />} />
-        <Route path="/habits"    element={<Habits />} />
+        <Route path="/habits"    element={<Navigate to="/dashboard" replace />} />
         <Route path="/goals"     element={<Goals />} />
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/settings"  element={<Settings />} />

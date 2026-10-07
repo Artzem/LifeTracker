@@ -2,9 +2,9 @@ import React, { useState, useRef, useEffect } from 'react'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Calendar, Flame, Settings, LogOut,
+  Calendar, Settings, LogOut,
   ChevronLeft, ChevronRight, ChevronDown, Zap,
-  LayoutDashboard, DollarSign, TrendingUp, TrendingDown, PiggyBank,
+  LayoutDashboard, DollarSign, PiggyBank,
 } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
 import { useAuth } from '@/context/AuthContext'
@@ -15,13 +15,11 @@ import { getInitials } from '@/utils/helpers'
 const LIFE_NAV = [
   { path: '/weekly',    label: 'Weekly',    icon: Calendar },
   { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { path: '/habits',    label: 'Habits',    icon: Flame },
 ]
 
 const FINANCE_NAV = [
-  { path: '/finance/goals',        label: 'Trips & Events', icon: PiggyBank },
-  { path: '/finance',              label: 'Overview',     icon: DollarSign },
-  { path: '/finance/transactions', label: 'Transactions', icon: TrendingDown },
+  { path: '/finance/goals', label: 'Trips & Events', icon: PiggyBank },
+  { path: '/finance',       label: 'Finances',       icon: DollarSign },
 ]
 
 const BOTTOM_ITEMS = [

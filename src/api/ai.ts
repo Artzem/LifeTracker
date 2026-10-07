@@ -5,7 +5,7 @@
  * Each function is a stub — replace the mock return with a real OpenAI call.
  */
 
-import type { Task, Habit, Goal } from '@/types'
+import type { Task, Goal } from '@/types'
 
 const AI_ENABLED = !!import.meta.env.VITE_OPENAI_API_KEY
 
@@ -21,7 +21,6 @@ export async function prioritizeTasks(tasks: Task[]): Promise<Task[]> {
 // Placeholder: generate weekly planning suggestions
 export async function generateWeeklyPlan(
   tasks: Task[],
-  habits: Habit[],
   goals: Goal[]
 ): Promise<string[]> {
   if (!AI_ENABLED) return []
@@ -38,7 +37,6 @@ export async function generateWeeklyPlan(
 // Placeholder: detect burnout signals from activity patterns
 export async function detectBurnoutRisk(
   _taskCompletionRate: number,
-  _habitConsistency: number,
   _daysWithZeroActivity: number
 ): Promise<{ risk: 'low' | 'medium' | 'high'; message: string }> {
   if (!AI_ENABLED) return { risk: 'low', message: 'AI features not configured' }
@@ -50,7 +48,6 @@ export async function detectBurnoutRisk(
 // Placeholder: get a productivity tip based on current state
 export async function getProductivityTip(context: {
   completedToday: number
-  habitsStreak: number
   activeGoals: number
 }): Promise<string> {
   if (!AI_ENABLED) return ''

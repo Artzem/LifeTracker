@@ -58,15 +58,16 @@ export const useTasks = () => {
   }
 
   const clearDay = async (date: string) => {
-    const toDelete = tasks.filter(t => t.due_date === date && !t.recurrence_pattern?.startsWith('template:'))
+    const toDelete = tasks.filter(t => t.due_date === date && !t.recurrence_pattern?.startsWith('template:') && !t.recurrence_pattern?.startsWith('planner:'))
     await Promise.all(toDelete.map(t => taskService.delete(t.id)))
-    setTasks(prev => prev.filter(t => !(t.due_date === date && !t.recurrence_pattern?.startsWith('template:'))))
+    setTasks(prev => prev.filter(t => !(t.due_date === date && !t.recurrence_pattern?.startsWith('template:') && !t.recurrence_pattern?.startsWith('planner:'))))
   }
 
   const shiftSchedule = async (date: string, minutes: number) => {
     const toShift = tasks.filter(t =>
       t.due_date === date &&
       !t.recurrence_pattern?.startsWith('template:') &&
+      !t.recurrence_pattern?.startsWith('planner:') &&
       t.description && /^\d{1,2}:\d{2}/.test(t.description)
     )
     const shifted = await Promise.all(toShift.map(t => {

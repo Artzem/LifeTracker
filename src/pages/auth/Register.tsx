@@ -61,7 +61,7 @@ export const Register: React.FC = () => {
     >
       <div className="mb-6">
         <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Create an account</h2>
-        <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Start building better habits today</p>
+        <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Start planning your day</p>
       </div>
 
       {error && (
