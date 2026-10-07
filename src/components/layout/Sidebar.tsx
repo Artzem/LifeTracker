@@ -19,7 +19,7 @@ const LIFE_NAV = [
 ]
 
 const FINANCE_NAV = [
-  { path: '/finance/goals',        label: 'Goals',        icon: PiggyBank },
+  { path: '/finance/goals',        label: 'Trips & Events', icon: PiggyBank },
   { path: '/finance',              label: 'Overview',     icon: DollarSign },
   { path: '/finance/transactions', label: 'Transactions', icon: TrendingDown },
 ]
