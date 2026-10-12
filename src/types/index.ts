@@ -1,4 +1,7 @@
 export type Priority = 'low' | 'medium' | 'high' | 'urgent'
+export type TaskCategory = 'academic' | 'personal' | 'work' | 'finance' | 'other'
+export type TaskDuration = 'day' | 'week' | 'month' | 'custom' | 'anytime'
+export interface AcademicClass { id: string; name: string; color: string; archived?: boolean }
 export type TaskStatus = 'todo' | 'in_progress' | 'done'
 export type GoalStatus = 'active' | 'completed' | 'paused'
 
@@ -20,6 +23,10 @@ export interface Task {
   due_date: string | null
   is_recurring: boolean
   recurrence_pattern: string | null
+  category?: TaskCategory
+  class_id?: string | null
+  start_date?: string | null
+  duration?: TaskDuration
   is_academic?: boolean
   position: number
   completed_at: string | null

@@ -1,3 +1,5 @@
+import { TaskFilters } from '@/components/tasks/TaskFilters'
+import { taskCategory } from '@/utils/taskMetadata'
 import React, { useState } from 'react'
 import { DragDropContext, type DropResult } from '@hello-pangea/dnd'
 import { motion } from 'framer-motion'
@@ -19,6 +21,9 @@ export const Tasks: React.FC = () => {
     createTask, updateTask, deleteTask, completeTask, reorderTasks,
   } = useTasks()
 
+  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [classFilter, setClassFilter] = useState('all')
+  const matches = (t:Task) => (categoryFilter === 'all' || taskCategory(t) === categoryFilter) && (classFilter === 'all' || t.class_id === classFilter)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
 
@@ -40,11 +45,11 @@ export const Tasks: React.FC = () => {
     if (!result.destination) return
 
     const sectionMap: Record<string, Task[]> = {
-      overdue: [...overdueTasks],
-      today: [...todayTasks],
-      week: [...thisWeekTasks],
-      backlog: [...backlogTasks],
-      done: [...completedTasks],
+      overdue: [...overdueTasks.filter(matches)],
+      today: [...todayTasks.filter(matches)],
+      week: [...thisWeekTasks.filter(matches)],
+      backlog: [...backlogTasks.filter(matches)],
+      done: [...completedTasks.filter(matches)],
     }
 
     const srcId = result.source.droppableId
@@ -77,6 +82,7 @@ export const Tasks: React.FC = () => {
       />
 
       <div className="p-6 max-w-3xl mx-auto">
+        <TaskFilters category={categoryFilter} classId={classFilter} onChange={(cat,id) => {setCategoryFilter(cat);setClassFilter(id)}} />
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-400 text-sm">
             {error}
@@ -102,7 +108,7 @@ export const Tasks: React.FC = () => {
                 <TaskSection
                   id="overdue"
                   title="Overdue"
-                  tasks={overdueTasks}
+                  tasks={overdueTasks.filter(matches)}
                   onComplete={completeTask}
                   onEdit={openEdit}
                   onDelete={deleteTask}
@@ -113,7 +119,7 @@ export const Tasks: React.FC = () => {
               <TaskSection
                 id="today"
                 title="Today"
-                tasks={todayTasks}
+                tasks={todayTasks.filter(matches)}
                 onComplete={completeTask}
                 onEdit={openEdit}
                 onDelete={deleteTask}
@@ -121,7 +127,7 @@ export const Tasks: React.FC = () => {
               <TaskSection
                 id="week"
                 title="This Week"
-                tasks={thisWeekTasks}
+                tasks={thisWeekTasks.filter(matches)}
                 onComplete={completeTask}
                 onEdit={openEdit}
                 onDelete={deleteTask}
@@ -130,7 +136,7 @@ export const Tasks: React.FC = () => {
               <TaskSection
                 id="backlog"
                 title="Backlog"
-                tasks={backlogTasks}
+                tasks={backlogTasks.filter(matches)}
                 onComplete={completeTask}
                 onEdit={openEdit}
                 onDelete={deleteTask}
@@ -140,7 +146,7 @@ export const Tasks: React.FC = () => {
                 <TaskSection
                   id="done"
                   title="Completed"
-                  tasks={completedTasks.slice(0, 20)}
+                  tasks={completedTasks.filter(matches)}
                   onComplete={completeTask}
                   onEdit={openEdit}
                   onDelete={deleteTask}

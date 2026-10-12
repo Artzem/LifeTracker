@@ -209,3 +209,20 @@ create trigger update_goals_updated_at before update on goals
 drop trigger if exists update_milestones_updated_at on milestones;
 create trigger update_milestones_updated_at before update on milestones
   for each row execute function update_updated_at_column();
+-- Safe to rerun. Preserves existing rows and all tasks/finance records.
+create table if not exists public.user_kv (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  key text not null,
+  data jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, key)
+);
+alter table public.user_kv enable row level security;
+drop policy if exists "Users can CRUD own kv" on public.user_kv;
+create policy "Users can CRUD own kv" on public.user_kv
+  for all to authenticated using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+grant select, insert, update, delete on public.user_kv to authenticated;
+
+-- For Realtime subscriptions on existing installations, also run
+-- supabase/migrations/20261012_user_kv.sql.

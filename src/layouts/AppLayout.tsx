@@ -1,9 +1,13 @@
 import React, { useState } from 'react'
+import { FinanceProvider, useFinance } from '@/hooks/useFinance'
+import { TasksProvider } from '@/hooks/useTasks'
+import { ClassesProvider } from '@/context/ClassesContext'
+import { useLocation } from 'react-router-dom'
 import { Outlet } from 'react-router-dom'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { Menu, Zap } from '@/components/ui/Icons'
 
-export const AppLayout: React.FC = () => {
+const Layout: React.FC = () => {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
 
   return (
@@ -39,9 +43,26 @@ export const AppLayout: React.FC = () => {
         </div>
 
         <main className="flex-1 overflow-y-auto">
-          <Outlet />
+          <FinanceStatus />
+          <SectionContent />
         </main>
       </div>
     </div>
   )
+}
+
+function FinanceStatus() {
+  const { loading, error, reload } = useFinance()
+  const { pathname } = useLocation()
+  if (!pathname.startsWith('/finance')) return null
+  if (error) return <div role="alert" className="m-4 rounded-xl bg-rose-950/20 p-3 text-sm text-rose-500">{error} <button className="underline" onClick={() => void reload()}>Retry</button></div>
+  return loading ? <p role="status" className="m-4 text-sm text-slate-400">Loading Finance…</p> : null
+}
+export const AppLayout = () => <ClassesProvider><FinanceProvider><TasksProvider><Layout /></TasksProvider></FinanceProvider></ClassesProvider>
+
+function SectionContent() {
+  const { loading, error } = useFinance()
+  const { pathname } = useLocation()
+  if (pathname.startsWith('/finance') && (loading || error)) return null
+  return <Outlet />
 }

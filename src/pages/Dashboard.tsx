@@ -11,19 +11,27 @@ import { useAuth } from '@/context/AuthContext'
 import { cn } from '@/utils/helpers'
 import { PRIORITY_CONFIG } from '@/utils/constants'
 import { isPlanningEntry, matchesPlanningPeriod, planningDate, planningDetails, sortPlanningEntries, type PlanningScope } from '@/utils/monthlyPlanner'
+import { TaskCategoryBadge } from '@/components/tasks/TaskCategoryBadge'
+import { TaskFilters } from '@/components/tasks/TaskFilters'
+import { DurationCalendar } from '@/components/planner/DurationCalendar'
+import { taskCategory } from '@/utils/taskMetadata'
 import type { Task, TaskStatus } from '@/types'
 
 const filterLabels = { all: 'All', day: 'Day', week: 'Week', month: 'Month', anytime: 'Anytime' }
 
 export const Dashboard: React.FC = () => {
   const { user } = useAuth()
-  const { tasks, loading, error, createTask, updateTask, deleteTask } = useTasks()
+  const { tasks, loading, error, createTask, updateTask, deleteTask, reload } = useTasks()
   const [selectedDate, setSelectedDate] = useState(() => format(new Date(), 'yyyy-MM-dd'))
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
   const [filter, setFilter] = useState<PlanningScope | 'all'>('all')
   const [showCompleted, setShowCompleted] = useState(true)
   const [overviewPeriod, setOverviewPeriod] = useState<'day' | 'week' | 'month'>('month')
   const [statusFilter, setStatusFilter] = useState<TaskStatus | 'all'>('all')
+  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [classFilter, setClassFilter] = useState('all')
+  const [groupBy, setGroupBy] = useState('category')
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState('')
   const [editor, setEditor] = useState<{ entry: Task | null; kind: 'task' | 'note' } | null>(null)
   const [actionError, setActionError] = useState('')
@@ -32,28 +40,23 @@ export const Dashboard: React.FC = () => {
 
   const entries = useMemo(() => tasks.filter(isPlanningEntry).sort(sortPlanningEntries), [tasks])
   const visible = entries.filter(task => {
+    if (categoryFilter !== 'all' && taskCategory(task) !== categoryFilter) return false
+    if (classFilter !== 'all' && task.class_id !== classFilter) return false
     if (statusFilter !== 'all' && (planningDetails(task)?.kind === 'note' || task.status !== statusFilter)) return false
     if (!showCompleted && task.status === 'done' && planningDetails(task)?.kind !== 'note') return false
     if (search && !`${task.title} ${task.description ?? ''}`.toLowerCase().includes(search.toLowerCase())) return false
-    return filter === 'all' || matchesPlanningPeriod(task, filter, selectedDate)
+    return filter === 'all' || (filter === 'custom' ? (task.duration ?? planningDetails(task)?.scope) === 'custom' : matchesPlanningPeriod(task, filter, selectedDate))
   })
+  if (groupBy !== 'none') visible.sort((a,b) => (groupBy === 'class' ? a.class_id ?? taskCategory(a) : taskCategory(a)).localeCompare(groupBy === 'class' ? b.class_id ?? taskCategory(b) : taskCategory(b)))
   const days = useMemo(() => eachDayOfInterval({
     start: startOfWeek(startOfMonth(month), { weekStartsOn: 1 }),
     end: endOfWeek(endOfMonth(month), { weekStartsOn: 1 }),
   }), [month])
-  const byDate = useMemo(() => {
-    const result = new Map<string, Task[]>()
-    for (const task of entries) {
-      const date = planningDate(task)
-      if (date) result.set(date, [...(result.get(date) ?? []), task])
-    }
-    return result
-  }, [entries])
-  const monthEntries = entries.filter(t => planningDate(t)?.startsWith(format(month, 'yyyy-MM')))
+  const monthEntries = entries.filter(t => (categoryFilter === 'all' || taskCategory(t) === categoryFilter) && (classFilter === 'all' || t.class_id === classFilter) && matchesPlanningPeriod(t, 'month', format(month, 'yyyy-MM-dd')))
   const openCount = monthEntries.filter(t => t.status !== 'done' && planningDetails(t)?.kind !== 'note').length
   const noteCount = monthEntries.filter(t => planningDetails(t)?.kind === 'note').length
 
-  const overviewTasks = entries.filter(task => planningDetails(task)?.kind !== 'note' && matchesPlanningPeriod(task, overviewPeriod, selectedDate))
+  const overviewTasks = entries.filter(task => (categoryFilter === 'all' || taskCategory(task) === categoryFilter) && (classFilter === 'all' || task.class_id === classFilter) && planningDetails(task)?.kind !== 'note' && matchesPlanningPeriod(task, overviewPeriod, selectedDate))
   const overviewLabel = overviewPeriod === 'day' ? format(parseISO(selectedDate), 'MMMM d, yyyy')
     : overviewPeriod === 'month' ? format(parseISO(selectedDate), 'MMMM yyyy')
     : `${format(startOfWeek(parseISO(selectedDate), { weekStartsOn: 1 }), 'MMM d')} – ${format(endOfWeek(parseISO(selectedDate), { weekStartsOn: 1 }), 'MMM d, yyyy')}`
@@ -70,8 +73,8 @@ export const Dashboard: React.FC = () => {
     if (editor?.entry) {
       await updateTask(editor.entry.id, values)
     } else {
-      await createTask({ ...values, user_id: user.id, status: 'todo', is_recurring: false,
-        position: tasks.length, completed_at: null })
+      await createTask({ ...values, user_id: user.id, is_recurring: false,
+        position: tasks.length })
     }
   }
   const act = async (task: Task, action: TaskStatus | 'delete') => {
@@ -97,7 +100,7 @@ export const Dashboard: React.FC = () => {
     <div className="animate-fade-in">
       <Header title="Monthly planner" description="A little space for your plans, deadlines, and ideas." />
       <div className="mx-auto max-w-[1500px] p-4 sm:p-6">
-        {(error || actionError) && <p role="alert" className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-950/30 p-3 text-sm text-rose-500">{actionError || error}</p>}
+        {(error || actionError) && <p role="alert" className="mb-4 rounded-xl bg-rose-50 dark:bg-rose-950/30 p-3 text-sm text-rose-500">{actionError || error} {error && <button onClick={() => void reload()} className="ml-2 underline">Retry</button>}</p>}
         <div className="grid grid-cols-1 xl:grid-cols-[360px_minmax(0,1fr)] gap-5 items-start">
           <aside className="card p-4 sm:p-5 space-y-4 min-w-0">
             <div className="flex items-start justify-between gap-2">
@@ -105,36 +108,44 @@ export const Dashboard: React.FC = () => {
               <button onClick={() => setEditor({ entry: null, kind: 'task' })} className="flex items-center gap-1 rounded-xl bg-violet-600 hover:bg-violet-700 px-3 py-2 text-xs font-semibold text-white"><Plus size={13} /> Add task</button>
             </div>
             <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 dark:bg-slate-800/70 p-1">
-              {(Object.keys(filterLabels) as (PlanningScope | 'all')[]).map(value => <button key={value} onClick={() => { setFilter(value); setStatusFilter('all'); if (value === 'day' || value === 'week' || value === 'month') setOverviewPeriod(value) }} aria-pressed={filter === value} className={cn('flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold', filter === value ? 'bg-white dark:bg-slate-700 text-violet-600 dark:text-violet-300 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200')}>{filterLabels[value]}</button>)}
+              {(Object.keys(filterLabels) as (keyof typeof filterLabels)[]).map(value => <button key={value} onClick={() => { setFilter(value); setStatusFilter('all'); if (value === 'day' || value === 'week' || value === 'month') setOverviewPeriod(value) }} aria-pressed={filter === value} className={cn('flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold', filter === value ? 'bg-white dark:bg-slate-700 text-violet-600 dark:text-violet-300 shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200')}>{filterLabels[value]}</button>)}
             </div>
             <input aria-label="Search tasks and notes" value={search} onChange={e => setSearch(e.target.value)} placeholder="Find a task or note…" className="w-full rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm text-slate-800 dark:text-slate-200 outline-none focus:border-violet-400" />
+            <TaskFilters category={categoryFilter} classId={classFilter} onChange={(cat, id) => {setCategoryFilter(cat);setClassFilter(id)}} />
+            <label className="flex gap-2 items-center text-xs text-slate-400">Group by<select className="rounded-lg bg-slate-100 dark:bg-slate-800 p-1" value={groupBy} onChange={e => {setGroupBy(e.target.value);setCollapsed(new Set())}}><option value="category">Category</option><option value="class">Class</option><option value="none">None</option></select></label>
             <div className="flex justify-between items-center text-xs">
               <label className="flex items-center gap-2 text-slate-400"><input type="checkbox" checked={showCompleted} onChange={e => setShowCompleted(e.target.checked)} className="accent-violet-600" /> Show completed</label>
               <button onClick={() => setEditor({ entry: null, kind: 'note' })} className="text-violet-600 dark:text-violet-400 font-semibold">+ Add note</button>
             </div>
             <div className="space-y-2 max-h-[680px] overflow-y-auto pr-1">
               {visible.length === 0 && <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-10 px-4 text-center"><p className="text-sm font-medium text-slate-500">Room for your next idea</p><p className="mt-1 text-xs text-slate-400">Add a task or note, or try a different filter.</p></div>}
-              {visible.map(task => {
+              {visible.map((task, index) => {
+                const group = groupBy === 'class' ? task.class_id ?? taskCategory(task) : taskCategory(task)
+                const prior = index > 0 ? (groupBy === 'class' ? visible[index - 1].class_id ?? taskCategory(visible[index - 1]) : taskCategory(visible[index - 1])) : null
+                const heading = groupBy !== 'none' && group !== prior
+                const hidden = groupBy !== 'none' && collapsed.has(group)
+
                 const details = planningDetails(task)
                 const isNote = details?.kind === 'note'
                 const done = task.status === 'done' && !isNote
                 const date = planningDate(task)
                 const overdue = !!date && date < today && !done && !isNote
-                return <article key={task.id} className={cn('rounded-xl border p-3', isNote ? 'border-amber-200/70 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-950/10' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900')}>
+                return <React.Fragment key={task.id}>{heading && <button aria-expanded={!hidden} onClick={() => setCollapsed(prev => {const next = new Set(prev);next.has(group) ? next.delete(group) : next.add(group);return next})} className="w-full flex justify-between items-center py-2 text-left text-xs font-semibold text-slate-400"><TaskCategoryBadge task={task} hideClass={groupBy === 'category'} /><span>{visible.filter(t => (groupBy === 'class' ? t.class_id ?? taskCategory(t) : taskCategory(t)) === group).length} {hidden ? '▸' : '▾'}</span></button>}{!hidden && <article className={cn('rounded-xl border p-3', isNote ? 'border-amber-200/70 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-950/10' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900')}>
                   <div className="flex items-start gap-2.5">
                     {!isNote && <button disabled={busy !== null} onClick={() => act(task, done ? 'todo' : 'done')} aria-label={`${done ? 'Reopen' : 'Complete'} ${task.title}`} className={cn('mt-0.5 w-4 h-4 shrink-0 rounded-full border-2 flex items-center justify-center disabled:opacity-40', done ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600 hover:border-violet-500')}>{done && <Check size={10} />}</button>}
                     <button onClick={() => setEditor({ entry: task, kind: isNote ? 'note' : 'task' })} className="min-w-0 flex-1 text-left"><p className={cn('text-sm font-semibold break-words', done ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-200')}>{task.title}</p>{task.description && <p className="mt-1 text-xs text-slate-400 whitespace-pre-wrap break-words line-clamp-3">{task.description}</p>}</button>
                   </div>
                   <div className="mt-3 flex items-center flex-wrap gap-1.5">
                     <span className={cn('rounded-md px-1.5 py-0.5 text-[10px] font-semibold bg-slate-100 dark:bg-slate-800', PRIORITY_CONFIG[task.priority].color)}>{PRIORITY_CONFIG[task.priority].label}</span>
+                    {!isNote && <TaskCategoryBadge task={task} />}
                     {isNote && <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">Note</span>}
-                    <span className="text-[10px] text-slate-400">{details ? ({day:'Day',week:'Week',month:'Month',anytime:'Anytime'})[details.scope] : task.due_date ? 'Day' : 'Anytime'}{date ? ` · ${format(parseISO(date), 'MMM d')}` : ''}</span>
+                    <span className="text-[10px] text-slate-400">{({day:'Day',week:'Week',month:'Month',custom:'Custom',anytime:'Anytime'})[task.duration ?? details?.scope ?? (task.due_date ? 'day' : 'anytime')]}{date ? ` · ${format(parseISO(date), 'MMM d')}` : ''}</span>
                     {task.due_date && <span className={cn('text-[10px]', overdue ? 'text-rose-500' : 'text-slate-400')}>{overdue ? 'Overdue' : 'Due'} {format(parseISO(task.due_date), 'MMM d')}</span>}
                     <div className="ml-auto flex items-center gap-1">
                       {!isNote && <TaskStatusSelect title={task.title} value={task.status} disabled={busy !== null} onChange={status => act(task, status)} />}
                       <button onClick={() => setEditor({ entry: task, kind: isNote ? 'note' : 'task' })} aria-label={`Edit ${task.title}`} className="p-1 text-slate-400 hover:text-violet-500"><Pencil size={12} /></button><button disabled={busy !== null} onClick={() => act(task, 'delete')} aria-label={`Delete ${task.title}`} className="p-1 text-slate-400 hover:text-rose-500 disabled:opacity-40"><Trash2 size={12} /></button></div>
                   </div>
-                </article>
+                </article>}</React.Fragment>
               })}
             </div>
           </aside>
@@ -163,27 +174,10 @@ export const Dashboard: React.FC = () => {
             <div className="overflow-x-auto">
               <div className="min-w-[560px]">
                 <div className="grid grid-cols-7 border-b border-slate-100 dark:border-slate-800">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day => <div key={day} className="py-3 text-center text-[10px] font-semibold uppercase tracking-widest text-slate-400">{day}</div>)}</div>
-                <div className="grid grid-cols-7">
-                  {days.map(day => {
-                    const key = format(day, 'yyyy-MM-dd')
-                    const dayEntries = (byDate.get(key) ?? []).filter(t => showCompleted || t.status !== 'done' || planningDetails(t)?.kind === 'note')
-                    const selected = key === selectedDate
-                    return <div key={key} className={cn('min-h-[115px] sm:min-h-[130px] border-b border-r border-slate-100 dark:border-slate-800/80 p-1.5', !isSameMonth(day, month) && 'bg-slate-50/60 dark:bg-slate-950/40', selected && 'bg-violet-50/70 dark:bg-violet-950/20 ring-1 ring-inset ring-violet-300 dark:ring-violet-800')}>
-                      <div className="flex items-center justify-between mb-1"><button aria-label={`Show plans for ${format(day, 'MMMM d, yyyy')}`} aria-pressed={selected} onClick={() => {setSelectedDate(key);viewOverview('day')}} className={cn('w-7 h-7 rounded-full text-xs font-semibold', key === today ? 'bg-violet-600 text-white' : isSameMonth(day, month) ? 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800' : 'text-slate-300 dark:text-slate-600')}>{format(day,'d')}</button><button aria-label={`Add task for ${format(day,'MMMM d')}`} onClick={() => {setSelectedDate(key);setEditor({entry:null,kind:'task'})}} className="p-1 text-slate-300 dark:text-slate-600 hover:text-violet-500"><Plus size={11} /></button></div>
-                      <div className="space-y-1">{dayEntries.slice(0,3).map(task => {
-                        const isNote = planningDetails(task)?.kind === 'note'
-                        const status = TASK_STATUSES.find(item => item.value === task.status) ?? TASK_STATUSES[0]
-                        return <div key={task.id} className={cn('flex items-center rounded-md', isNote ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400' : status.color)}>
-                          <button onClick={() => {setSelectedDate(key);setEditor({entry:task,kind:isNote ? 'note' : 'task'})}} title={task.title} className={cn('min-w-0 flex-1 px-1.5 py-1 text-left text-[10px] font-medium truncate', !isNote && task.status === 'done' && 'line-through')}>{task.title}</button>
-                          {!isNote && <TaskStatusSelect compact title={task.title} value={task.status} disabled={busy !== null} onChange={value => act(task, value)} />}
-                        </div>
-                      })}{dayEntries.length > 3 && <button onClick={() => {setSelectedDate(key);viewOverview('day')}} className="px-1 text-[10px] text-slate-400">+{dayEntries.length-3} more</button>}</div>
-                    </div>
-                  })}
-                </div>
+                <DurationCalendar days={days} month={month} selectedDate={selectedDate} entries={entries.filter(t => (categoryFilter === 'all' || taskCategory(t) === categoryFilter) && (classFilter === 'all' || t.class_id === classFilter) && (showCompleted || t.status !== 'done' || planningDetails(t)?.kind === 'note'))} onDay={key => {setSelectedDate(key);viewOverview('day')}} onAdd={key => {setSelectedDate(key);setEditor({entry:null,kind:'task'})}} onEdit={task => setEditor({entry:task,kind:planningDetails(task)?.kind === 'note' ? 'note' : 'task'})} />
               </div>
             </div>
-            <p className="p-4 text-[11px] text-slate-400">Click a day to see its plans. Week and month plans appear at the end of their period; deadlines appear on their date.</p>
+            <p className="p-4 text-[11px] text-slate-400">Click a day to see its plans. Colored bars show the full scheduled duration. Click a bar to edit or complete a task.</p>
           </section>
           </div>
         </div>

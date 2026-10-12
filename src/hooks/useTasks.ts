@@ -1,50 +1,74 @@
-import { useState, useEffect, useCallback } from 'react'
+import { createContext, createElement, useContext, useRef, type ReactNode, useState, useEffect, useCallback } from 'react'
+import { supabase } from '@/lib/supabase'
 import { taskService } from '@/services/taskService'
 import { useAuth } from '@/context/AuthContext'
 import type { Task } from '@/types'
 import { isToday, isPast, parseISO, isValid } from 'date-fns'
 import { startOfWeek, endOfWeek, isWithinInterval } from 'date-fns'
 
-export const useTasks = () => {
+const useTasksState = () => {
   const { user } = useAuth()
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const generation = useRef(0)
+  const userId = user?.id
   const load = useCallback(async () => {
-    if (!user) return
+    const token = ++generation.current
+    if (!userId) { setTasks([]); setLoading(false); return }
     try {
-      setLoading(true)
-      const data = await taskService.getAll(user.id)
-      setTasks(data)
+      setError(null)
+      const data = await taskService.getAll(userId)
+      if (token === generation.current) setTasks(data)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load tasks')
-    } finally {
-      setLoading(false)
-    }
-  }, [user])
+      if (token === generation.current) setError(e && typeof e === 'object' && 'message' in e ? String(e.message) : 'Failed to load tasks. Please retry.')
+    } finally { if (token === generation.current) setLoading(false) }
+  }, [userId])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    setTasks([])
+    setLoading(true)
+    void load()
+    if (!userId) return
+    let timer: ReturnType<typeof setTimeout>
+    const refresh = () => { clearTimeout(timer); timer = setTimeout(() => void load(), 150) }
+    const channel = supabase.channel(`tasks:${userId}`).on('postgres_changes', {
+      event: '*', schema: 'public', table: 'tasks', filter: `user_id=eq.${userId}`,
+    }, refresh).subscribe()
+    const onFocus = () => { void load() }
+    window.addEventListener('focus', onFocus)
+    return () => { ++generation.current; clearTimeout(timer); void supabase.removeChannel(channel); window.removeEventListener('focus', onFocus) }
+  }, [load, userId])
 
   const createTask = async (task: Omit<Task, 'id' | 'created_at' | 'updated_at'>) => {
+    if (loading) throw new Error('Tasks are still loading. Please try again in a moment.')
     const newTask = await taskService.create(task)
-    setTasks(prev => [...prev, newTask])
+    ++generation.current
+    setLoading(false)
+    setTasks(prev => [...prev.filter(t => t.id !== newTask.id), newTask])
     return newTask
   }
 
   const updateTask = async (id: string, updates: Partial<Task>) => {
     const updated = await taskService.update(id, updates)
+    ++generation.current
+    setLoading(false)
     setTasks(prev => prev.map(t => t.id === id ? updated : t))
     return updated
   }
 
   const deleteTask = async (id: string) => {
     await taskService.delete(id)
+    ++generation.current
+    setLoading(false)
     setTasks(prev => prev.filter(t => t.id !== id))
   }
 
   const completeTask = async (id: string) => {
     const updated = await taskService.complete(id)
+    ++generation.current
+    setLoading(false)
     setTasks(prev => prev.map(t => t.id === id ? updated : t))
   }
 
@@ -54,12 +78,16 @@ export const useTasks = () => {
     const updated = task.status === 'done'
       ? await taskService.update(id, { status: 'todo', completed_at: null })
       : await taskService.complete(id)
+    ++generation.current
+    setLoading(false)
     setTasks(prev => prev.map(t => t.id === id ? updated : t))
   }
 
   const clearDay = async (date: string) => {
     const toDelete = tasks.filter(t => t.due_date === date && !t.recurrence_pattern?.startsWith('template:') && !t.recurrence_pattern?.startsWith('planner:'))
     await Promise.all(toDelete.map(t => taskService.delete(t.id)))
+    ++generation.current
+    setLoading(false)
     setTasks(prev => prev.filter(t => !(t.due_date === date && !t.recurrence_pattern?.startsWith('template:') && !t.recurrence_pattern?.startsWith('planner:'))))
   }
 
@@ -78,12 +106,16 @@ export const useTasks = () => {
       })
       return taskService.update(t.id, { description: newDesc })
     }))
+    ++generation.current
+    setLoading(false)
     setTasks(prev => prev.map(t => shifted.find(s => s.id === t.id) ?? t))
   }
 
   const reorderTasks = async (reordered: Task[]) => {
     const withNewPositions = reordered.map((t, i) => ({ ...t, position: i }))
     const ids = new Set(reordered.map(t => t.id))
+    ++generation.current
+    setLoading(false)
     setTasks(prev => [...prev.filter(t => !ids.has(t.id)), ...withNewPositions])
     await taskService.reorder(reordered.map((t, i) => ({ id: t.id, position: i })))
   }
@@ -148,6 +180,7 @@ export const useTasks = () => {
         description: t.description,
         status: 'todo',
         priority: t.priority,
+        category: t.category, class_id: t.class_id, is_academic: t.is_academic, duration: 'day',
         due_date: null,
         is_recurring: false,
         recurrence_pattern: `template:${name}`,
@@ -155,6 +188,8 @@ export const useTasks = () => {
         completed_at: null,
       }))
     )
+    ++generation.current
+    setLoading(false)
     setTasks(prev => [
       ...prev.filter(t => t.recurrence_pattern !== `template:${name}`),
       ...created,
@@ -171,6 +206,7 @@ export const useTasks = () => {
         description: t.description,
         status: 'todo',
         priority: t.priority,
+        category: t.category, class_id: t.class_id, is_academic: t.is_academic, duration: 'day',
         due_date: date,
         is_recurring: false,
         recurrence_pattern: null,
@@ -178,12 +214,16 @@ export const useTasks = () => {
         completed_at: null,
       }))
     )
-    setTasks(prev => [...prev, ...created])
+    ++generation.current
+    setLoading(false)
+    setTasks(prev => [...prev.filter(t => !created.some(c => c.id === t.id)), ...created])
   }
 
   const deleteTemplate = async (name: string) => {
     const toDelete = tasks.filter(t => t.recurrence_pattern === `template:${name}`)
     await Promise.all(toDelete.map(t => taskService.delete(t.id)))
+    ++generation.current
+    setLoading(false)
     setTasks(prev => prev.filter(t => t.recurrence_pattern !== `template:${name}`))
   }
 
@@ -210,4 +250,15 @@ export const useTasks = () => {
     applyTemplate,
     deleteTemplate,
   }
+}
+
+const TasksContext = createContext<ReturnType<typeof useTasksState> | null>(null)
+export function TasksProvider({ children }: { children: ReactNode }) {
+  const value = useTasksState()
+  return createElement(TasksContext.Provider, { value }, children)
+}
+export function useTasks() {
+  const value = useContext(TasksContext)
+  if (!value) throw new Error('TasksProvider is missing')
+  return value
 }

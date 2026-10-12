@@ -1,7 +1,7 @@
-import { endOfMonth, endOfWeek, format, parseISO, startOfWeek } from 'date-fns'
+import { endOfMonth, startOfMonth, endOfWeek, format, parseISO, startOfWeek } from 'date-fns'
 import type { Task } from '@/types'
 
-export type PlanningScope = 'day' | 'week' | 'month' | 'anytime'
+export type PlanningScope = 'day' | 'week' | 'month' | 'custom' | 'anytime'
 export interface PlanningDetails {
   kind: 'task' | 'note'
   scope: PlanningScope
@@ -12,7 +12,7 @@ export const planningDetails = (task: Task): PlanningDetails | null => {
   if (!task.recurrence_pattern?.startsWith('planner:')) return null
   try {
     const value = JSON.parse(task.recurrence_pattern.slice(8))
-    if (!['task', 'note'].includes(value.kind) || !['day', 'week', 'month', 'anytime'].includes(value.scope) ||
+    if (!['task', 'note'].includes(value.kind) || !['day', 'week', 'month', 'custom', 'anytime'].includes(value.scope) ||
       typeof value.anchor !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.anchor) || Number.isNaN(parseISO(value.anchor).getTime())) return null
     return value
   } catch { return null }
@@ -32,15 +32,24 @@ export const planningDate = (task: Task): string | null => {
   return details.anchor
 }
 
+export const planningRange = (task: Task): { start: string; end: string } | null => {
+  const end = planningDate(task)
+  if (!end) return null
+  const details = planningDetails(task)
+  let start = task.start_date ?? details?.anchor ?? end
+  if (!task.start_date && details?.scope === 'week') start = format(startOfWeek(parseISO(start), { weekStartsOn: 1 }), 'yyyy-MM-dd')
+  if (!task.start_date && details?.scope === 'month') start = format(startOfMonth(parseISO(start)), 'yyyy-MM-dd')
+  return { start: start > end ? end : start, end }
+}
+
 export const matchesPlanningPeriod = (task: Task, scope: PlanningScope, selected: string): boolean => {
-  const date = planningDate(task)
-  if (scope === 'anytime') return !date
-  if (!date) return false
-  if (scope === 'day') return date === selected
-  if (scope === 'month') return date.slice(0, 7) === selected.slice(0, 7)
-  const weekStart = format(startOfWeek(parseISO(selected), { weekStartsOn: 1 }), 'yyyy-MM-dd')
-  const weekEnd = format(endOfWeek(parseISO(selected), { weekStartsOn: 1 }), 'yyyy-MM-dd')
-  return date >= weekStart && date <= weekEnd
+  const range = planningRange(task)
+  if (scope === 'anytime') return !range
+  if (!range) return false
+  const date = parseISO(selected)
+  const start = scope === 'month' ? format(startOfMonth(date), 'yyyy-MM-dd') : scope === 'week' ? format(startOfWeek(date, { weekStartsOn: 1 }), 'yyyy-MM-dd') : selected
+  const end = scope === 'month' ? format(endOfMonth(date), 'yyyy-MM-dd') : scope === 'week' ? format(endOfWeek(date, { weekStartsOn: 1 }), 'yyyy-MM-dd') : selected
+  return range.start <= end && range.end >= start
 }
 
 export const priorityRank = { urgent: 0, high: 1, medium: 2, low: 3 }

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { createContext, createElement, useContext, useRef, useState, useCallback, useEffect, type ReactNode } from 'react'
 import { format } from 'date-fns'
 import { useAuth } from '@/context/AuthContext'
 import {
@@ -14,6 +14,7 @@ import {
   type FinanceData, type Transaction, type FinanceGoal, type RecurringTransaction,
   type BudgetBucket, type BucketItem, type BucketCategory, type FinanceCategory, type TransactionType,
 } from '@/services/financeService'
+import { supabase } from '@/lib/supabase'
 import { kvGet, kvSet } from '@/lib/userKV'
 
 const EMPTY: FinanceData = {
@@ -24,68 +25,87 @@ const EMPTY: FinanceData = {
   monthlyIncome: 0, budgets: {},
 }
 
-export function useFinance() {
+function useFinanceState() {
   const { user } = useAuth()
 
-  // Start with localStorage for an instant first render, Supabase load follows in useEffect
+  // Retain the user cache while the authenticated remote load completes.
   const [data, setData] = useState<FinanceData>(() =>
     user ? loadFinanceData(user.id) : { ...EMPTY }
   )
 
-  useEffect(() => {
-    if (!user) return
-    async function load() {
-      const today = format(new Date(), 'yyyy-MM-dd')
-
-      // Try Supabase first
-      let finData = await kvGet<FinanceData | null>(user!.id, 'finance', null)
-
-      // Normalize fields added after initial release (backwards compat)
-      // Also merge any new default categories the user's saved list may be missing
-      if (finData) {
-        const mergeCats = (saved: typeof DEFAULT_INCOME_CATEGORIES, defaults: typeof DEFAULT_INCOME_CATEGORIES) => {
-          const savedVals = new Set(saved.map(c => c.value))
-          const missing = defaults.filter(c => !savedVals.has(c.value))
-          return missing.length > 0 ? [...saved, ...missing] : saved
-        }
-        const savedIncome  = finData.incomeCategories  ?? DEFAULT_INCOME_CATEGORIES
-        const savedExpense = finData.expenseCategories ?? DEFAULT_EXPENSE_CATEGORIES
-        finData = {
-          ...finData,
-          buckets:           finData.buckets ?? [],
-          incomeCategories:  mergeCats(savedIncome,  DEFAULT_INCOME_CATEGORIES),
-          expenseCategories: mergeCats(savedExpense, DEFAULT_EXPENSE_CATEGORIES),
-        }
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const current = useRef(data)
+  const writeQueue = useRef<Promise<void>>(Promise.resolve())
+  const generation = useRef(0)
+  const pending = useRef<FinanceData | null>(null)
+  const userId = user?.id
+  const load = useCallback(async () => {
+    const token = ++generation.current
+    if (!userId) { setLoading(false); return }
+    setLoading(true)
+    setError(null)
+    try {
+      await writeQueue.current
+      if (pending.current) {
+        const unsynced = pending.current
+        await kvSet(userId, 'finance', unsynced, true)
+        if (pending.current === unsynced) { pending.current = null;localStorage.removeItem(`finance_pending_${userId}`) }
       }
-
+      let finData = await kvGet<FinanceData | null>(userId, 'finance', null, true)
+      if (token !== generation.current) return
       if (!finData) {
-        // Migrate from localStorage if anything is there
-        const legacy = loadFinanceData(user!.id)
-        finData = legacy
-        if (legacy.transactions.length > 0 || legacy.startingBalance > 0) {
-          await kvSet(user!.id, 'finance', legacy)
-        }
+        finData = loadFinanceData(userId)
+        // Preserve legacy goals, buckets and settings, even without transactions.
+        if (localStorage.getItem(`finance_${userId}`)) await kvSet(userId, 'finance', finData, true)
       }
-
-      // Apply recurring on load
-      const { data: applied, changed } = applyRecurring(finData, today)
-      const final = changed ? applied : finData
-      if (changed) await kvSet(user!.id, 'finance', final)
-      saveFinanceData(user!.id, final) // keep localStorage in sync as cache
+      finData = { ...EMPTY, ...finData, buckets: finData.buckets ?? [],
+        incomeCategories: finData.incomeCategories ?? DEFAULT_INCOME_CATEGORIES,
+        expenseCategories: finData.expenseCategories ?? DEFAULT_EXPENSE_CATEGORIES }
+      const { data: final, changed } = applyRecurring(finData, format(new Date(), 'yyyy-MM-dd'))
+      if (changed) await kvSet(userId, 'finance', final, true)
+      if (token !== generation.current) return
+      saveFinanceData(userId, final)
+      current.current = final
       setData(final)
-    }
-    load()
-  }, [user])
+    } catch (e) {
+      if (token === generation.current) setError(e && typeof e === 'object' && 'message' in e ? String(e.message) : 'Could not load Finance. Please retry.')
+    } finally { if (token === generation.current) setLoading(false) }
+  }, [userId])
+
+  useEffect(() => {
+    try {
+      const savedPending = userId ? localStorage.getItem(`finance_pending_${userId}`) : null
+      pending.current = savedPending ? JSON.parse(savedPending) : null
+    } catch { pending.current = null }
+    current.current = userId ? loadFinanceData(userId) : { ...EMPTY }
+    setData(current.current)
+    void load()
+    const onStorage = (event: StorageEvent) => { if (event.key === `finance_${userId}`) void load() }
+    const onOnline = () => { void load() }
+    const channel = userId ? supabase.channel(`finance:${userId}`).on('postgres_changes', {event:'*',schema:'public',table:'user_kv',filter:`user_id=eq.${userId}`}, payload => {
+      const row = payload.new as {key?:string;data?:FinanceData}
+      if (row.key === 'finance' && !pending.current && JSON.stringify(row.data) !== JSON.stringify(current.current)) void load()
+    }).subscribe() : null
+    window.addEventListener('storage', onStorage)
+    window.addEventListener('online', onOnline)
+    return () => { ++generation.current; if(channel)void supabase.removeChannel(channel); window.removeEventListener('storage', onStorage); window.removeEventListener('online', onOnline) }
+  }, [load, userId])
 
   const persist = useCallback((next: FinanceData) => {
+    if (!userId || loading) return
+    ++generation.current // A stale load must never overwrite an edit.
+    current.current = next
     setData(next)
-    if (user) {
-      saveFinanceData(user.id, next) // localStorage cache
-      kvSet(user.id, 'finance', next) // Supabase sync
-    }
-  }, [user])
+    pending.current = next
+    saveFinanceData(userId, next)
+    localStorage.setItem(`finance_pending_${userId}`, JSON.stringify(next))
+    writeQueue.current = writeQueue.current.catch(() => {}).then(() => kvSet(userId, 'finance', next, true))
+      .then(() => { if (pending.current === next) { pending.current = null;localStorage.removeItem(`finance_pending_${userId}`) }; setError(null) }).catch(e => setError(e && typeof e === 'object' && 'message' in e ? String(e.message) : 'Finance changes are saved locally but could not sync. Retry when online.'))
+  }, [userId, loading])
 
   return {
+    loading, error, reload: load,
     data,
     transactions: data.transactions,
     goals: data.goals,
@@ -98,48 +118,59 @@ export function useFinance() {
     monthlyIncome: data.monthlyIncome,
     budgets: data.budgets,
 
-    addTransaction: (tx: Omit<Transaction, 'id'>) => persist(addTransaction(data, tx)),
-    addTransactions: (txs: Omit<Transaction, 'id'>[]) => persist(addTransactions(data, txs)),
-    deleteTransaction: (id: string) => persist(deleteTransaction(data, id)),
+    addTransaction: (tx: Omit<Transaction, 'id'>) => persist(addTransaction(current.current, tx)),
+    addTransactions: (txs: Omit<Transaction, 'id'>[]) => persist(addTransactions(current.current, txs)),
+    deleteTransaction: (id: string) => persist(deleteTransaction(current.current, id)),
     editTransaction: (id: string, patch: Partial<Omit<Transaction, 'id'>>) =>
-      persist(editTransaction(data, id, patch)),
+      persist(editTransaction(current.current, id, patch)),
 
-    addGoal: (goal: Omit<FinanceGoal, 'id'>) => persist(addGoal(data, goal)),
+    addGoal: (goal: Omit<FinanceGoal, 'id'>) => persist(addGoal(current.current, goal)),
     updateGoal: (id: string, patch: Partial<Omit<FinanceGoal, 'id'>>) =>
-      persist(updateGoal(data, id, patch)),
-    deleteGoal: (id: string) => persist(deleteGoal(data, id)),
+      persist(updateGoal(current.current, id, patch)),
+    deleteGoal: (id: string) => persist(deleteGoal(current.current, id)),
 
     addRecurring: (r: Omit<RecurringTransaction, 'id' | 'appliedMonths'>) =>
-      persist(addRecurring(data, r)),
+      persist(addRecurring(current.current, r)),
     addRecurringAndTransaction: (r: Omit<RecurringTransaction, 'id' | 'appliedMonths'>, tx: Omit<Transaction, 'id'>) =>
-      persist(addRecurringAndApply(data, r, tx)),
-    deleteRecurring: (id: string) => persist(deleteRecurring(data, id)),
+      persist(addRecurringAndApply(current.current, r, tx)),
+    deleteRecurring: (id: string) => persist(deleteRecurring(current.current, id)),
     editRecurring: (id: string, patch: Partial<Omit<RecurringTransaction, 'id' | 'appliedMonths'>>) =>
-      persist(editRecurring(data, id, patch)),
+      persist(editRecurring(current.current, id, patch)),
 
-    addBucket: (b: Omit<BudgetBucket, 'id' | 'items' | 'createdAt'>) => persist(addBucket(data, b)),
-    deleteBucket: (id: string) => persist(deleteBucket(data, id)),
+    addBucket: (b: Omit<BudgetBucket, 'id' | 'items' | 'createdAt'>) => persist(addBucket(current.current, b)),
+    deleteBucket: (id: string) => persist(deleteBucket(current.current, id)),
     updateBucket: (id: string, patch: Partial<Pick<BudgetBucket, 'name' | 'emoji' | 'color'>>) =>
-      persist(updateBucket(data, id, patch)),
+      persist(updateBucket(current.current, id, patch)),
     addBucketItem: (bucketId: string, item: Omit<BucketItem, 'id' | 'addedToTracker'>) =>
-      persist(addBucketItem(data, bucketId, item)),
+      persist(addBucketItem(current.current, bucketId, item)),
     deleteBucketItem: (bucketId: string, itemId: string) =>
-      persist(deleteBucketItem(data, bucketId, itemId)),
+      persist(deleteBucketItem(current.current, bucketId, itemId)),
     setBucketItemCategory: (bucketId: string, itemId: string, category: BucketCategory) =>
-      persist(setBucketItemCategory(data, bucketId, itemId, category)),
+      persist(setBucketItemCategory(current.current, bucketId, itemId, category)),
     markBucketItemAdded: (bucketId: string, itemId: string, tx: Omit<Transaction, 'id'>) => {
-      const withTx = addTransaction(data, tx)
+      const withTx = addTransaction(current.current, tx)
       persist(markBucketItemAdded(withTx, bucketId, itemId))
     },
 
     addCategory: (type: TransactionType, cat: FinanceCategory) =>
-      persist(addFinanceCategory(data, type, cat)),
+      persist(addFinanceCategory(current.current, type, cat)),
     removeCategory: (type: TransactionType, value: string) =>
-      persist(removeFinanceCategory(data, type, value)),
+      persist(removeFinanceCategory(current.current, type, value)),
 
     setupBalance: (amount: number, date: string) =>
-      persist(setStartingBalance(data, amount, date)),
+      persist(setStartingBalance(current.current, amount, date)),
     setupIncome: (income: number) =>
-      persist(setMonthlyIncome(data, income)),
+      persist(setMonthlyIncome(current.current, income)),
   }
+}
+
+const FinanceContext = createContext<ReturnType<typeof useFinanceState> | null>(null)
+export function FinanceProvider({ children }: { children: ReactNode }) {
+  const value = useFinanceState()
+  return createElement(FinanceContext.Provider, { value }, children)
+}
+export function useFinance() {
+  const value = useContext(FinanceContext)
+  if (!value) throw new Error('FinanceProvider is missing')
+  return value
 }

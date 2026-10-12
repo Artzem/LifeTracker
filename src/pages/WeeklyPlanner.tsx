@@ -1,3 +1,11 @@
+import { TaskCategoryBadge } from '@/components/tasks/TaskCategoryBadge'
+import { TaskFilters } from '@/components/tasks/TaskFilters'
+import { TaskCategoryFields, TaskClassificationForm } from '@/components/tasks/TaskCategoryFields'
+import { DurationCalendar } from '@/components/planner/DurationCalendar'
+import { PlanningEntryForm, type PlanningEntryValues } from '@/components/planner/PlanningEntryForm'
+import { Modal } from '@/components/ui/Modal'
+import { isPlanningEntry, matchesPlanningPeriod } from '@/utils/monthlyPlanner'
+import { taskCategory } from '@/utils/taskMetadata'
 import React, { useState, useMemo, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-pangea/dnd'
@@ -82,7 +90,7 @@ const TaskRow: React.FC<{
   task: Task
   onToggle: (id: string) => void
   onDelete: (id: string) => void
-  onUpdate: (id: string, title: string, from: string, to: string, category: string | null, notes: string) => void
+  onUpdate: (id: string, title: string, from: string, to: string, category: string | null, notes: string, metadata?: Partial<Task>) => void
   getAutoTitle?: (category: string) => string | null
 }> = ({ task, onToggle, onDelete, onUpdate, getAutoTitle }) => {
   const [editing, setEditing]   = useState(false)
@@ -92,6 +100,8 @@ const TaskRow: React.FC<{
   const [to, setTo]             = useState(rawTo)
   const [editNotes, setEditNotes] = useState(taskNotes)
   const [category, setCategory] = useState(() => categoryFromPattern(task.recurrence_pattern))
+  const [mainCategory, setMainCategory] = useState(taskCategory(task))
+  const [classId, setClassId] = useState(task.class_id ?? null)
   const done = task.status === 'done'
 
   const openEdit = () => {
@@ -100,6 +110,7 @@ const TaskRow: React.FC<{
     setTo(rawTo)
     setEditNotes(taskNotes)
     setCategory(categoryFromPattern(task.recurrence_pattern))
+    setMainCategory(taskCategory(task));setClassId(task.class_id ?? null)
     setEditing(true)
   }
 
@@ -110,7 +121,7 @@ const TaskRow: React.FC<{
   }
 
   const save = () => {
-    onUpdate(task.id, title.trim() || task.title, from, to, category || null, editNotes)
+    onUpdate(task.id, title.trim() || task.title, from, to, category || null, editNotes, {category:mainCategory, class_id:classId, is_academic:mainCategory === 'academic'})
     setEditing(false)
   }
 
@@ -123,6 +134,7 @@ const TaskRow: React.FC<{
           className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 border-b border-violet-300 dark:border-violet-700 pb-0.5 min-w-0" />
         <button onClick={() => setEditing(false)} className="text-slate-300 hover:text-slate-500 flex-shrink-0"><X size={13} /></button>
       </div>
+      <TaskCategoryFields category={mainCategory} classId={classId} onChange={(cat,id) => {setMainCategory(cat);setClassId(id)}} />
       <div className="pl-7">
         <input value={editNotes} onChange={e => setEditNotes(e.target.value)}
           placeholder="Notes (optional)…"
@@ -163,6 +175,7 @@ const TaskRow: React.FC<{
 
       <span className={cn('flex-1 text-sm text-slate-800 dark:text-slate-200', done && 'line-through text-slate-400 dark:text-slate-500')}>
         {task.title}
+        <span className="block mt-1"><TaskCategoryBadge task={task} /></span>
         {taskNotes ? <span className="text-slate-400 text-xs ml-2">— {taskNotes}</span> : null}
       </span>
 
@@ -183,10 +196,12 @@ const TaskRow: React.FC<{
 // ── Quick add ─────────────────────────────────────────────────────────────────
 
 const QuickAddRow: React.FC<{
-  onAdd: (title: string, from: string, to: string, category: string | null, notes: string) => void
+  onAdd: (title: string, from: string, to: string, category: string | null, notes: string, metadata?: Partial<Task>) => void
   onClose: () => void
   getAutoTitle?: (category: string) => string | null
 }> = ({ onAdd, onClose, getAutoTitle }) => {
+  const [mainCategory, setMainCategory] = useState<import('@/types').TaskCategory>('other')
+  const [classId, setClassId] = useState<string | null>(null)
   const [title, setTitle]       = useState('')
   const [from, setFrom]         = useState('')
   const [to, setTo]             = useState('')
@@ -202,7 +217,7 @@ const QuickAddRow: React.FC<{
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim()) return
-    onAdd(title.trim(), from, to, category || null, notes)
+    onAdd(title.trim(), from, to, category || null, notes, {category:mainCategory,class_id:classId,is_academic:mainCategory === 'academic'})
     setTitle(''); setFrom(''); setTo(''); setCategory(''); setNotes('')
   }
   return (
@@ -218,6 +233,7 @@ const QuickAddRow: React.FC<{
           className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-300 dark:placeholder:text-slate-600 min-w-0" />
         <button type="button" onClick={onClose} className="text-slate-300 hover:text-slate-500 flex-shrink-0"><X size={14} /></button>
       </div>
+      <TaskCategoryFields category={mainCategory} classId={classId} onChange={(cat,id) => {setMainCategory(cat);setClassId(id)}} />
       <div className="pl-7">
         <input value={notes} onChange={e => setNotes(e.target.value)}
           placeholder="Notes (optional)…"
@@ -292,11 +308,17 @@ const TemplatePanel: React.FC<{
 export const WeeklyPlanner: React.FC = () => {
   const { user } = useAuth()
   const {
-    tasks, loading: tasksLoading,
+    tasks, loading: tasksLoading, error: tasksError,
     createTask, updateTask, deleteTask, toggleTask, clearDay, shiftSchedule,
     reorderTasks, templates, saveTemplate, applyTemplate, deleteTemplate,
   } = useTasks()
 
+  const [classificationEditor, setClassificationEditor] = useState<Task | null>(null)
+  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [classFilter, setClassFilter] = useState('all')
+  const [planEditor, setPlanEditor] = useState<{task:Task | null} | null>(null)
+  const [actionError, setActionError] = useState('')
+  const matchesCategory = (t:Task) => (categoryFilter === 'all' || taskCategory(t) === categoryFilter) && (classFilter === 'all' || t.class_id === classFilter)
   const [selectedDate, setSelectedDate] = useState(new Date())
   const [weekStart, setWeekStart]       = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }))
   const [adding, setAdding]             = useState(false)
@@ -313,6 +335,7 @@ export const WeeklyPlanner: React.FC = () => {
   const dayTasks = useMemo(() =>
     tasks
       .filter(t => {
+        if (!matchesCategory(t)) return false
         if (!t.due_date || t.recurrence_pattern?.startsWith('template:') || t.recurrence_pattern?.startsWith('planner:')) return false
         const d = parseISO(t.due_date)
         return isValid(d) && isSameDay(d, selectedDate)
@@ -327,15 +350,15 @@ export const WeeklyPlanner: React.FC = () => {
         if (bHasTime) return 1
         return a.position - b.position
       }),
-    [tasks, selectedDate]
+    [tasks, selectedDate, categoryFilter, classFilter]
   )
 
 
-  const handleAddTask = async (title: string, from: string, to: string, category: string | null = null, notes = '') => {
+  const handleAddTask = async (title: string, from: string, to: string, category: string | null = null, notes = '', metadata: Partial<Task> = {}) => {
     if (!user) return
     const maxPos = dayTasks.length > 0 ? Math.max(...dayTasks.map(t => t.position)) + 1 : 0
     await createTask({
-      user_id: user.id, title,
+      ...metadata, user_id: user.id, title,
       description: buildDesc(from, to, notes) || null,
       status: 'todo', priority: 'medium',
       due_date: dateKey, is_recurring: false,
@@ -344,13 +367,13 @@ export const WeeklyPlanner: React.FC = () => {
     })
   }
 
-  const handleInsertAt = async (afterIndex: number, title: string, from: string, to: string, category: string | null, notes = '') => {
+  const handleInsertAt = async (afterIndex: number, title: string, from: string, to: string, category: string | null, notes = '', metadata: Partial<Task> = {}) => {
     if (!user) return
     const prev = dayTasks[afterIndex]
     const next = dayTasks[afterIndex + 1]
     const pos  = next ? (prev.position + next.position) / 2 : prev.position + 1
     await createTask({
-      user_id: user.id, title,
+      ...metadata, user_id: user.id, title,
       description: buildDesc(from, to, notes) || null,
       status: 'todo', priority: 'medium',
       due_date: dateKey, is_recurring: false,
@@ -376,9 +399,9 @@ export const WeeklyPlanner: React.FC = () => {
     reorderTasks(reordered)
   }
 
-  const handleUpdateTask = async (id: string, title: string, from: string, to: string, category: string | null, notes = '') => {
+  const handleUpdateTask = async (id: string, title: string, from: string, to: string, category: string | null, notes = '', metadata: Partial<Task> = {}) => {
     await updateTask(id, {
-      title,
+      ...metadata, title,
       description: buildDesc(from, to, notes) || null,
       recurrence_pattern: category ? `category:${category}` : null,
     })
@@ -395,8 +418,18 @@ export const WeeklyPlanner: React.FC = () => {
   const hasTimed   = dayTasks.some(t => parseTime(t.description).rawFrom !== '')
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-white dark:bg-slate-950">
+    <div className="flex flex-col min-h-full bg-white dark:bg-slate-950">
 
+      <section className="card m-4 sm:m-6 p-4 space-y-3">
+        {(tasksError || actionError) && <p role="alert" className="text-sm text-rose-500">{actionError || tasksError}</p>}
+        {tasksLoading && <p role="status" className="text-sm text-slate-400">Loading tasks…</p>}
+        <div className="flex flex-wrap justify-between gap-2"><h2 className="font-semibold text-slate-800 dark:text-slate-100">Weekly plans</h2><button className="text-sm font-semibold text-violet-400" disabled={tasksLoading} onClick={() => setPlanEditor({task:null})}>+ Add planned task</button></div>
+        <TaskFilters category={categoryFilter} classId={classFilter} onChange={(cat,id) => {setCategoryFilter(cat);setClassFilter(id)}} />
+        <div className="overflow-x-auto"><div className="min-w-[560px]"><div className="grid grid-cols-7 text-center text-xs text-slate-400">{days.map(day => <span key={format(day,'yyyy-MM-dd')}>{format(day,'EEE')}</span>)}</div><DurationCalendar days={days} month={selectedDate} selectedDate={dateKey} entries={tasks.filter(t => isPlanningEntry(t) && matchesCategory(t))} onDay={key => setSelectedDate(parseISO(key))} onAdd={key => {setSelectedDate(parseISO(key));setPlanEditor({task:null})}} onEdit={task => setPlanEditor({task})} /></div></div>
+        <div className="space-y-2">{tasks.filter(t => isPlanningEntry(t) && matchesCategory(t) && matchesPlanningPeriod(t,'day',dateKey)).map(task => <button key={task.id} onClick={() => setPlanEditor({task})} className="flex w-full items-center justify-between rounded-lg bg-slate-50 dark:bg-slate-800/50 p-2 text-left text-sm text-slate-700 dark:text-slate-200"><span className={task.status === 'done' ? 'line-through opacity-50' : ''}>{task.title}</span><TaskCategoryBadge task={task} /></button>)}</div>
+      </section>
+      <Modal open={!!planEditor} onClose={() => setPlanEditor(null)} title={planEditor?.task ? 'Edit task' : 'New task'}>{planEditor && <PlanningEntryForm entry={planEditor.task} selectedDate={dateKey} initialKind="task" onClose={() => setPlanEditor(null)} onSave={async (values:PlanningEntryValues) => {if(!user)throw new Error('Please sign in');if(planEditor.task)await updateTask(planEditor.task.id,values);else await createTask({...values,user_id:user.id,is_recurring:false,position:tasks.length})}} />}</Modal>
+      <Modal open={!!classificationEditor} onClose={() => setClassificationEditor(null)} title="Edit task category">{classificationEditor && <TaskClassificationForm task={classificationEditor} onClose={() => setClassificationEditor(null)} onSave={async patch => {await updateTask(classificationEditor.id,patch)}} />}</Modal>
       {/* ── Week strip ── */}
       <div className="flex-shrink-0 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 sm:px-6 pt-3 sm:pt-4 pb-0">
         <div className="flex items-center justify-between mb-3">
@@ -549,7 +582,7 @@ export const WeeklyPlanner: React.FC = () => {
             <AnimatePresence initial={false}>
               {adding && (
                 <QuickAddRow
-                  onAdd={(title, from, to, category, notes) => { handleAddTask(title, from, to, category, notes); setAdding(false) }}
+                  onAdd={(title, from, to, category, notes, metadata) => { handleAddTask(title, from, to, category, notes, metadata).catch(() => setActionError('Could not add task. Please try again.')); setAdding(false) }}
                   onClose={() => setAdding(false)}
                   getAutoTitle={getAutoTitle}
                 />
@@ -593,6 +626,7 @@ export const WeeklyPlanner: React.FC = () => {
                                 </div>
                                 {/* Task content */}
                                 <div className="flex-1 min-w-0">
+                                  {(isLeetCodeTask(task) || isReactTask(task) || isDataCampTask(task)) && <button aria-label={`Edit category for ${task.title}`} onClick={() => setClassificationEditor(task)} className="flex items-center gap-1 text-xs text-violet-400"><TaskCategoryBadge task={task} /> Edit</button>}
                                   {isLeetCodeTask(task) ? (
                                     <LeetCodeSessionCard task={task} onToggle={toggleTask} onDelete={deleteTask} onUpdate={(id, from, to, title, cat) => handleUpdateTask(id, title ?? task.title, from, to, cat !== undefined ? cat : categoryFromPattern(task.recurrence_pattern), parseTime(task.description).notes)} date={selectedDate} />
                                   ) : isReactTask(task) ? (
@@ -604,7 +638,7 @@ export const WeeklyPlanner: React.FC = () => {
                                       task={task}
                                       onToggle={toggleTask}
                                       onDelete={deleteTask}
-                                      onUpdate={(id, title, from, to, category, notes) => handleUpdateTask(id, title, from, to, category, notes)}
+                                      onUpdate={(id, title, from, to, category, notes, metadata) => handleUpdateTask(id, title, from, to, category, notes, metadata).catch(() => setActionError('Could not update task. Please try again.'))}
                                       getAutoTitle={getAutoTitle}
                                     />
                                   )}
@@ -617,7 +651,7 @@ export const WeeklyPlanner: React.FC = () => {
                           {!dragging && (
                             insertingAfter === index ? (
                               <QuickAddRow
-                                onAdd={(title, from, to, category, notes) => handleInsertAt(index, title, from, to, category, notes)}
+                                onAdd={(title, from, to, category, notes, metadata) => handleInsertAt(index, title, from, to, category, notes, metadata).catch(() => setActionError('Could not add task. Please try again.'))}
                                 onClose={() => setInsertingAfter(null)}
                                 getAutoTitle={getAutoTitle}
                               />

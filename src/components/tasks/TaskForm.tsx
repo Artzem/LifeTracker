@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react'
 import { Input, Textarea, Select } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
-import type { Task, Priority } from '@/types'
+import { TaskCategoryFields } from './TaskCategoryFields'
+import { planningDetails, planningRange } from '@/utils/monthlyPlanner'
+import { taskCategory } from '@/utils/taskMetadata'
+import { endOfMonth, endOfWeek, format, parseISO } from 'date-fns'
+import type { Task, Priority, TaskCategory, TaskDuration, TaskStatus } from '@/types'
 import { formatDateForInput } from '@/utils/dates'
 
 interface TaskFormProps {
@@ -19,6 +23,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({ task, onSubmit, onCancel }) 
     is_recurring: false,
     recurrence_pattern: 'daily',
     is_academic: false,
+    category: 'other' as TaskCategory, class_id: null as string | null, start_date: '', duration: 'day' as TaskDuration, status: 'todo' as TaskStatus,
   })
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -33,6 +38,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({ task, onSubmit, onCancel }) 
         is_recurring: task.is_recurring,
         recurrence_pattern: task.recurrence_pattern ?? 'daily',
         is_academic: task.is_academic ?? false,
+        category: taskCategory(task), class_id: task.class_id ?? null, start_date: planningRange(task)?.start ?? task.start_date ?? task.due_date ?? '', duration: task.duration ?? planningDetails(task)?.scope ?? 'day', status: task.status,
       })
     }
   }, [task])
@@ -40,18 +46,23 @@ export const TaskForm: React.FC<TaskFormProps> = ({ task, onSubmit, onCancel }) 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!form.title.trim()) { setError('Title is required'); return }
+    if (form.start_date && form.due_date && form.due_date < form.start_date) { setError('Deadline must be on or after the start date'); return }
+    if (form.duration === 'day' && form.start_date && form.due_date && form.start_date !== form.due_date) { setError('Choose Week, Month, or Custom for a task spanning multiple days'); return }
+    if (form.duration === 'custom' && (!form.start_date || !form.due_date)) { setError('Choose a start date and deadline'); return }
+    const defaultEnd = form.start_date ? form.duration === 'week' ? format(endOfWeek(parseISO(form.start_date), {weekStartsOn:1}), 'yyyy-MM-dd') : form.duration === 'month' ? format(endOfMonth(parseISO(form.start_date)), 'yyyy-MM-dd') : form.start_date : null
     setSubmitting(true)
     try {
       await onSubmit({
         title: form.title.trim(),
         description: form.description.trim() || null,
         priority: form.priority,
-        due_date: form.due_date || null,
+        due_date: form.due_date || defaultEnd,
+        category: form.category, class_id: form.category === 'academic' ? form.class_id : null, start_date: form.start_date || null, duration: form.duration,
         is_recurring: form.is_recurring,
-        recurrence_pattern: form.is_recurring ? form.recurrence_pattern : null,
-        is_academic: form.is_academic,
-        status: task?.status ?? 'todo',
-        completed_at: task?.completed_at ?? null,
+        recurrence_pattern: form.is_recurring ? form.recurrence_pattern : task?.recurrence_pattern?.startsWith('planner:') ? task.recurrence_pattern : null,
+        is_academic: form.category === 'academic',
+        status: form.status,
+        completed_at: form.status === 'done' ? task?.completed_at ?? new Date().toISOString() : null,
         position: task?.position ?? 0,
       })
     } catch (e) {
@@ -92,22 +103,19 @@ export const TaskForm: React.FC<TaskFormProps> = ({ task, onSubmit, onCancel }) 
           ]}
         />
         <Input
-          label="Due Date"
+          label="Deadline"
           type="date"
+          min={form.start_date || undefined}
+          max={form.duration === 'day' ? form.start_date || undefined : undefined}
           value={form.due_date}
           onChange={e => setForm(p => ({ ...p, due_date: e.target.value }))}
         />
       </div>
 
-      <Select
-        label="Type"
-        value={form.is_academic ? 'academic' : 'non_academic'}
-        onChange={e => setForm(p => ({ ...p, is_academic: e.target.value === 'academic' }))}
-        options={[
-          { value: 'non_academic', label: 'Non-academic' },
-          { value: 'academic', label: 'Academic' },
-        ]}
-      />
+      <TaskCategoryFields category={form.category} classId={form.class_id} onChange={(category, class_id) => setForm(prev => ({...prev, category, class_id}))} />
+      <Select label="Status" value={form.status} onChange={e => setForm(prev => ({...prev, status:e.target.value as TaskStatus}))} options={[{value:'todo',label:'Need to do'},{value:'in_progress',label:'In progress'},{value:'done',label:'Done'}]} />
+      <Select label="Duration" value={form.duration} onChange={e => setForm(prev => ({...prev,duration:e.target.value as TaskDuration}))} options={[{value:'day',label:'Day'},{value:'week',label:'Week'},{value:'month',label:'Month'},{value:'custom',label:'Custom'},{value:'anytime',label:'Anytime'}]} />
+      {form.duration !== 'anytime' && <Input label="Start date" type="date" value={form.start_date} onChange={e => setForm(prev => ({...prev,start_date:e.target.value}))} />}
 
       <div className="flex items-center gap-3">
         <input

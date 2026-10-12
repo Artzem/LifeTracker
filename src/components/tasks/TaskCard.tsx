@@ -1,3 +1,4 @@
+import { TaskCategoryBadge } from './TaskCategoryBadge'
 import React, { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Check, GripVertical, Pencil, Trash2, Calendar, RotateCcw } from '@/components/ui/Icons'
@@ -21,14 +22,15 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onDelete,
   dragHandleProps,
 }) => {
+  const [error, setError] = useState('')
   const [completing, setCompleting] = useState(false)
   const isDone = task.status === 'done'
   const priority = PRIORITY_CONFIG[task.priority]
 
   const handleComplete = async () => {
     setCompleting(true)
-    await onComplete(task.id)
-    setCompleting(false)
+    setError('')
+    try { await onComplete(task.id) } catch { setError('Could not update task. Please try again.') } finally { setCompleting(false) }
   }
 
   return (
@@ -57,6 +59,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
       {/* Checkbox */}
       <button
+        aria-label={`${isDone ? 'Reopen' : 'Complete'} ${task.title}`}
         onClick={handleComplete}
         disabled={completing}
         className={cn(
@@ -84,6 +87,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           <div className={cn('w-1.5 h-1.5 rounded-full mt-1.5 flex-shrink-0', priority.dot)} title={priority.label} />
         </div>
 
+        {error && <p role="alert" className="text-xs text-rose-500">{error}</p>}
         {task.description && (
           <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5 truncate">{task.description}</p>
         )}
@@ -95,11 +99,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               {formatDate(task.due_date)}
             </span>
           )}
-          {task.is_academic && (
-            <span className="text-xs px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
-              Academic
-            </span>
-          )}
+          <TaskCategoryBadge task={task} />
           {task.is_recurring && (
             <span className="flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
               <RotateCcw className="h-3 w-3" />
@@ -112,12 +112,14 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       {/* Actions */}
       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
         <button
+          aria-label={`Edit ${task.title}`}
           onClick={() => onEdit(task)}
           className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
         >
           <Pencil className="h-3.5 w-3.5" />
         </button>
         <button
+          aria-label={`Delete ${task.title}`}
           onClick={() => onDelete(task.id)}
           className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
         >

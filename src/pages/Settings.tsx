@@ -1,3 +1,4 @@
+import { ClassSettings } from '@/components/tasks/ClassSettings'
 import React, { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Sun, Moon, Monitor, LogOut, Bell } from '@/components/ui/Icons'
@@ -56,6 +57,7 @@ export const Settings: React.FC = () => {
           </Card>
         </motion.div>
 
+        <ClassSettings />
         {/* Appearance */}
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
           <Card>

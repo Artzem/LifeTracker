@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useId } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X } from '@/components/ui/Icons'
 import { cn } from '@/utils/helpers'
@@ -22,6 +22,7 @@ export const Modal: React.FC<ModalProps> = ({
   size = 'md',
   footer,
 }) => {
+  const titleId = useId()
   useEffect(() => {
     if (open) {
       document.body.style.overflow = 'hidden'
@@ -56,6 +57,7 @@ export const Modal: React.FC<ModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
+            role="dialog" aria-modal="true" aria-labelledby={titleId}
             className={cn(
               'relative w-full bg-white dark:bg-slate-900 rounded-2xl shadow-2xl',
               'border border-slate-200/80 dark:border-slate-700/80',
@@ -64,13 +66,14 @@ export const Modal: React.FC<ModalProps> = ({
           >
             <div className="flex items-start justify-between p-5 pb-4 border-b border-slate-100 dark:border-slate-800">
               <div>
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+                <h2 id={titleId} className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
                 {description && (
                   <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{description}</p>
                 )}
               </div>
               <button
                 onClick={onClose}
+                aria-label="Close dialog"
                 className="ml-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 <X className="h-4 w-4" />
