@@ -68,11 +68,14 @@ create table if not exists tasks (
   due_date            date,
   is_recurring        boolean not null default false,
   recurrence_pattern  text,
+  is_academic         boolean not null default false,
   position            integer not null default 0,
   completed_at        timestamptz,
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now()
 );
+
+alter table tasks add column if not exists is_academic boolean not null default false;
 
 create index if not exists tasks_user_id_idx on tasks(user_id);
 create index if not exists tasks_due_date_idx on tasks(due_date);

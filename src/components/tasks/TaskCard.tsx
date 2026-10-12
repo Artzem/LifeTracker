@@ -95,6 +95,11 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               {formatDate(task.due_date)}
             </span>
           )}
+          {task.is_academic && (
+            <span className="text-xs px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
+              Academic
+            </span>
+          )}
           {task.is_recurring && (
             <span className="flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
               <RotateCcw className="h-3 w-3" />

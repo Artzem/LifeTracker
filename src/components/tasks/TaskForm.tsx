@@ -18,6 +18,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({ task, onSubmit, onCancel }) 
     due_date: '',
     is_recurring: false,
     recurrence_pattern: 'daily',
+    is_academic: false,
   })
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -31,6 +32,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({ task, onSubmit, onCancel }) 
         due_date: task.due_date ? formatDateForInput(task.due_date) : '',
         is_recurring: task.is_recurring,
         recurrence_pattern: task.recurrence_pattern ?? 'daily',
+        is_academic: task.is_academic ?? false,
       })
     }
   }, [task])
@@ -47,6 +49,7 @@ export const TaskForm: React.FC<TaskFormProps> = ({ task, onSubmit, onCancel }) 
         due_date: form.due_date || null,
         is_recurring: form.is_recurring,
         recurrence_pattern: form.is_recurring ? form.recurrence_pattern : null,
+        is_academic: form.is_academic,
         status: task?.status ?? 'todo',
         completed_at: task?.completed_at ?? null,
         position: task?.position ?? 0,
@@ -95,6 +98,16 @@ export const TaskForm: React.FC<TaskFormProps> = ({ task, onSubmit, onCancel }) 
           onChange={e => setForm(p => ({ ...p, due_date: e.target.value }))}
         />
       </div>
+
+      <Select
+        label="Type"
+        value={form.is_academic ? 'academic' : 'non_academic'}
+        onChange={e => setForm(p => ({ ...p, is_academic: e.target.value === 'academic' }))}
+        options={[
+          { value: 'non_academic', label: 'Non-academic' },
+          { value: 'academic', label: 'Academic' },
+        ]}
+      />
 
       <div className="flex items-center gap-3">
         <input

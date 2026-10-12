@@ -20,6 +20,7 @@ export interface Task {
   due_date: string | null
   is_recurring: boolean
   recurrence_pattern: string | null
+  is_academic?: boolean
   position: number
   completed_at: string | null
   created_at: string
