@@ -12,9 +12,30 @@ export const DEFAULT_CLASSES: AcademicClass[] = [
   { id: 'madr3012', name: 'MADR 3012', color: '#f97316' },
   { id: 'span1001', name: 'SPAN 1001', color: '#22c55e' },
 ]
-export const taskCategory = (task: Task): TaskCategory => task.category ?? (task.is_academic ? 'academic' : 'other')
+// Resolve legacy schedule entries by their course name without rewriting saved tasks.
+export function taskClass(task: Task, classes: AcademicClass[] = DEFAULT_CLASSES): AcademicClass | undefined {
+  if (task.class_id) return classes.find(c => c.id === task.class_id)
+  if (task.category && !['academic', 'other'].includes(task.category)) return undefined
+  const title = task.title.toLowerCase().replace(/[^a-z0-9]/g, '')
+  return classes.find(c => [c.name, c.id].some(label => {
+    const code = label.toLowerCase().replace(/[^a-z0-9]/g, '')
+    if (code.length < 4) return false
+    if (title === code) return true
+    // The W suffix is often omitted from older course titles.
+    const course = code.match(/^[a-z]+\d{3,}[a-z]?$/)
+    if (!course) return false
+    const stem = code.replace(/[a-z]$/, '')
+    return title.startsWith(stem) && !/\d/.test(title.charAt(stem.length))
+  }))
+}
+export const taskCategory = (task: Task, classes: AcademicClass[] = DEFAULT_CLASSES): TaskCategory =>
+  task.class_id || task.is_academic || taskClass(task, classes) ? 'academic' : task.category ?? 'other'
 export const taskColor = (task: Task, classes: AcademicClass[]) =>
-  (taskCategory(task) === 'academic' && classes.find(c => c.id === task.class_id)?.color) || CATEGORIES.find(c => c.value === taskCategory(task))!.color
+  (taskCategory(task, classes) === 'academic' && taskClass(task, classes)?.color) ||
+  CATEGORIES.find(c => c.value === taskCategory(task, classes))!.color
+export const matchesTaskFilters = (task: Task, category: string, classId: string, classes: AcademicClass[]) =>
+  (category === 'all' || taskCategory(task, classes) === category) &&
+  (classId === 'all' || taskClass(task, classes)?.id === classId)
 
 // Versioned metadata envelope reuses the existing text field. Legacy recurrence
 // and planner payloads remain intact, with no destructive schema migration.

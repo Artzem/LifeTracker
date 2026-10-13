@@ -52,17 +52,23 @@ const Layout: React.FC = () => {
 }
 
 function FinanceStatus() {
-  const { loading, error, reload } = useFinance()
+  const { loading, error, reload, conflict, useServerCopy, downloadBackup } = useFinance()
   const { pathname } = useLocation()
   if (!pathname.startsWith('/finance')) return null
-  if (error) return <div role="alert" className="m-4 rounded-xl bg-rose-950/20 p-3 text-sm text-rose-500">{error} <button className="underline" onClick={() => void reload()}>Retry</button></div>
+  if (error) return <div role="alert" className="m-4 rounded-xl bg-rose-950/20 p-3 text-sm text-rose-500">{error} <div className="mt-2 flex flex-wrap gap-3"><button className="underline" onClick={() => void reload()}>Retry</button><button className="underline" onClick={downloadBackup}>Download backup</button>{conflict && <button className="underline" onClick={() => { if (window.confirm('Use the server copy? This browser’s current copy will remain in the backup.')) void useServerCopy() }}>Use server copy</button>}</div></div>
   return loading ? <p role="status" className="m-4 text-sm text-slate-400">Loading Finance…</p> : null
 }
 export const AppLayout = () => <ClassesProvider><FinanceProvider><TasksProvider><Layout /></TasksProvider></FinanceProvider></ClassesProvider>
 
 function SectionContent() {
-  const { loading, error } = useFinance()
+  const { loading, error, data } = useFinance()
   const { pathname } = useLocation()
-  if (pathname.startsWith('/finance') && (loading || error)) return null
+  if (pathname.startsWith('/finance') && (loading || error)) {
+    const hasSavedData = data.buckets.length > 0 || data.transactions.length > 0 ||
+      data.goals.length > 0 || data.recurring.length > 0 || data.startingBalance !== 0
+    if (!hasSavedData) return null
+    // Keep saved records visible during sync failures, while preventing edits.
+    return <fieldset disabled aria-busy={loading} className="min-w-0"><Outlet /></fieldset>
+  }
   return <Outlet />
 }

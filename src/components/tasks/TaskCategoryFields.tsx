@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { taskCategory } from '@/utils/taskMetadata'
+import { taskCategory, taskClass } from '@/utils/taskMetadata'
 import { useClasses } from '@/context/ClassesContext'
 import { CATEGORIES } from '@/utils/taskMetadata'
 import type { Task, TaskCategory } from '@/types'
@@ -21,8 +21,9 @@ export function TaskCategoryFields({ category, classId, onChange }: {
 }
 
 export function TaskClassificationForm({ task, onSave, onClose }: { task: Task; onSave: (patch: Partial<Task>) => Promise<void>; onClose: () => void }) {
-  const [category, setCategory] = useState(taskCategory(task))
-  const [classId, setClassId] = useState(task.class_id ?? null)
+  const { classes } = useClasses()
+  const [category, setCategory] = useState(taskCategory(task, classes))
+  const [classId, setClassId] = useState(taskClass(task, classes)?.id ?? null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   return <form className="space-y-4" onSubmit={async event => {

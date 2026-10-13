@@ -15,7 +15,7 @@ import {
   type BudgetBucket, type BucketItem, type BucketCategory, type FinanceCategory, type TransactionType,
 } from '@/services/financeService'
 import { supabase } from '@/lib/supabase'
-import { kvGet, kvSet } from '@/lib/userKV'
+import { backupFinance, sameFinance, writeFinance, FINANCE_CONFLICT, readFinance, type FinanceSnapshot, downloadFinanceBackup, decodeFinancePending, saveFinancePending, clearFinancePending } from '@/lib/financeSync'
 
 const EMPTY: FinanceData = {
   transactions: [], goals: [], recurring: [], buckets: [],
@@ -23,6 +23,14 @@ const EMPTY: FinanceData = {
   expenseCategories: DEFAULT_EXPENSE_CATEGORIES,
   startingBalance: 0, startingBalanceDate: null,
   monthlyIncome: 0, budgets: {},
+}
+
+function normalizeFinance(value: FinanceData | null): FinanceData {
+  return { ...EMPTY, ...value,
+    buckets: value?.buckets ?? [],
+    incomeCategories: value?.incomeCategories ?? DEFAULT_INCOME_CATEGORIES,
+    expenseCategories: value?.expenseCategories ?? DEFAULT_EXPENSE_CATEGORIES,
+  }
 }
 
 function useFinanceState() {
@@ -39,33 +47,57 @@ function useFinanceState() {
   const writeQueue = useRef<Promise<void>>(Promise.resolve())
   const generation = useRef(0)
   const pending = useRef<FinanceData | null>(null)
+  const sync = useRef<{ userId: string | undefined; remote: FinanceSnapshot | null; ready: boolean }>({ userId: user?.id, remote: null, ready: false })
   const userId = user?.id
-  const load = useCallback(async () => {
+  const load = useCallback(async (useServer = false) => {
     const token = ++generation.current
     if (!userId) { setLoading(false); return }
     setLoading(true)
     setError(null)
     try {
+      const session = sync.current
       await writeQueue.current
-      if (pending.current) {
-        const unsynced = pending.current
-        await kvSet(userId, 'finance', unsynced, true)
-        if (pending.current === unsynced) { pending.current = null;localStorage.removeItem(`finance_pending_${userId}`) }
-      }
-      let finData = await kvGet<FinanceData | null>(userId, 'finance', null, true)
       if (token !== generation.current) return
-      if (!finData) {
-        finData = loadFinanceData(userId)
-        // Preserve legacy goals, buckets and settings, even without transactions.
-        if (localStorage.getItem(`finance_${userId}`)) await kvSet(userId, 'finance', finData, true)
+      session.ready = false
+      const snapshot = await readFinance(userId)
+      const remote = snapshot?.data ?? null
+      if (token !== generation.current) return
+      const localRaw = localStorage.getItem(`finance_${userId}`)
+      const pendingRaw = localStorage.getItem(`finance_pending_${userId}`)
+      backupFinance(userId, 'local', localRaw)
+      backupFinance(userId, 'pending', pendingRaw)
+      backupFinance(userId, 'server', remote)
+      const baselineRaw = localStorage.getItem(`finance_synced_${userId}`)
+      const baseline = baselineRaw ? JSON.parse(baselineRaw) as FinanceData : null
+      const local = localRaw ? JSON.parse(localRaw) as FinanceData : null
+      const savedPending = decodeFinancePending(pendingRaw)
+      const unsynced = useServer ? null : savedPending?.data ?? pending.current
+      // A legacy cache may contain lost records. Never silently choose either copy.
+      if (!useServer && remote && local && !sameFinance(normalizeFinance(remote), normalizeFinance(local)) && (!baselineRaw || !sameFinance(normalizeFinance(local), normalizeFinance(baseline)))) {
+        if (!unsynced || !savedPending?.hasBase || !sameFinance(normalizeFinance(remote), normalizeFinance(savedPending.base))) throw new Error(FINANCE_CONFLICT)
       }
-      finData = { ...EMPTY, ...finData, buckets: finData.buckets ?? [],
-        incomeCategories: finData.incomeCategories ?? DEFAULT_INCOME_CATEGORIES,
-        expenseCategories: finData.expenseCategories ?? DEFAULT_EXPENSE_CATEGORIES }
+      let latest = snapshot
+      if (unsynced && !sameFinance(remote, unsynced)) {
+        if (!savedPending?.hasBase || !sameFinance(normalizeFinance(remote), normalizeFinance(savedPending.base))) throw new Error(FINANCE_CONFLICT)
+        latest = await writeFinance(userId, unsynced, snapshot)
+      }
+      if (useServer && !remote) throw new Error('No server copy is available. Your local records are preserved.')
+      let finData = unsynced ?? remote ?? local ?? { ...EMPTY }
+      session.remote = latest
+      if (!remote && !unsynced && local) {
+        session.remote = await writeFinance(userId, local, null)
+      }
+      finData = normalizeFinance(finData)
       const { data: final, changed } = applyRecurring(finData, format(new Date(), 'yyyy-MM-dd'))
-      if (changed) await kvSet(userId, 'finance', final, true)
+      if (changed) {
+        session.remote = await writeFinance(userId, final, session.remote)
+      }
       if (token !== generation.current) return
+      pending.current = null
+      clearFinancePending(userId, useServer ? savedPending?.data ?? final : unsynced ?? final)
+      localStorage.setItem(`finance_synced_${userId}`, JSON.stringify(session.remote?.data ?? null))
       saveFinanceData(userId, final)
+      session.ready = true
       current.current = final
       setData(final)
     } catch (e) {
@@ -74,9 +106,10 @@ function useFinanceState() {
   }, [userId])
 
   useEffect(() => {
+    sync.current = { userId, remote: null, ready: false }
     try {
       const savedPending = userId ? localStorage.getItem(`finance_pending_${userId}`) : null
-      pending.current = savedPending ? JSON.parse(savedPending) : null
+      pending.current = decodeFinancePending(savedPending)?.data ?? null
     } catch { pending.current = null }
     current.current = userId ? loadFinanceData(userId) : { ...EMPTY }
     setData(current.current)
@@ -89,23 +122,52 @@ function useFinanceState() {
     }).subscribe() : null
     window.addEventListener('storage', onStorage)
     window.addEventListener('online', onOnline)
-    return () => { ++generation.current; if(channel)void supabase.removeChannel(channel); window.removeEventListener('storage', onStorage); window.removeEventListener('online', onOnline) }
+    window.addEventListener('focus', onOnline)
+    return () => { ++generation.current; if(channel)void supabase.removeChannel(channel); window.removeEventListener('storage', onStorage); window.removeEventListener('online', onOnline); window.removeEventListener('focus', onOnline) }
   }, [load, userId])
 
   const persist = useCallback((next: FinanceData) => {
-    if (!userId || loading) return
+    const session = sync.current
+    if (!userId || loading || !session.ready || session.userId !== userId) return
+    try {
+      backupFinance(userId, 'before_edit', localStorage.getItem(`finance_${userId}`))
+      saveFinancePending(userId, next, session.remote?.data ?? null)
+      saveFinanceData(userId, next)
+    } catch {
+      session.ready = false
+      setError('This browser could not save your finance changes. Free up storage and retry before entering more expenses.')
+      return
+    }
     ++generation.current // A stale load must never overwrite an edit.
     current.current = next
     setData(next)
     pending.current = next
-    saveFinanceData(userId, next)
-    localStorage.setItem(`finance_pending_${userId}`, JSON.stringify(next))
-    writeQueue.current = writeQueue.current.catch(() => {}).then(() => kvSet(userId, 'finance', next, true))
-      .then(() => { if (pending.current === next) { pending.current = null;localStorage.removeItem(`finance_pending_${userId}`) }; setError(null) }).catch(e => setError(e && typeof e === 'object' && 'message' in e ? String(e.message) : 'Finance changes are saved locally but could not sync. Retry when online.'))
+    writeQueue.current = writeQueue.current.catch(() => {}).then(async () => {
+      if (!session.ready) throw new Error(FINANCE_CONFLICT)
+      const stored = decodeFinancePending(localStorage.getItem(`finance_pending_${userId}`))
+      if (pending.current === next && stored && sameFinance(stored.data, next)) {
+        // Advance this edit's own base after earlier saves in this tab finish.
+        saveFinancePending(userId, next, session.remote?.data ?? null)
+      }
+      session.remote = await writeFinance(userId, next, session.remote)
+      localStorage.setItem(`finance_synced_${userId}`, JSON.stringify(next))
+      if (sync.current !== session) return
+      if (pending.current === next) {
+        pending.current = null
+        clearFinancePending(userId, next)
+      }
+      setError(null)
+    }).catch(e => {
+      session.ready = false
+      if (sync.current === session) setError(e && typeof e === 'object' && 'message' in e ? String(e.message) : 'Finance changes are saved locally but could not sync. Retry when online.')
+    })
   }, [userId, loading])
 
   return {
-    loading, error, reload: load,
+    loading, error, reload: () => load(),
+    conflict: error === FINANCE_CONFLICT,
+    useServerCopy: () => load(true),
+    downloadBackup: () => { if (userId) downloadFinanceBackup(userId) },
     data,
     transactions: data.transactions,
     goals: data.goals,

@@ -6,6 +6,8 @@ const base={user_id:qaUser.id,description:null,status:'todo',priority:'medium',i
 const meta=(pattern,category,class_id,start_date,duration)=>`metadata:v1:${JSON.stringify({pattern,category,class_id,start_date,duration})}`;
 window.qaTasks=[{...base,id:'month-task',title:'Month research',due_date:'2026-10-31',recurrence_pattern:meta('planner:{"kind":"task","scope":"month","anchor":"2026-10-01"}','academic','madr3012','2026-10-01','month')},{...base,id:'legacy-week',title:'Legacy week task',due_date:null,recurrence_pattern:'planner:{"kind":"task","scope":"week","anchor":"2026-10-12"}'},{...base,id:'past-task',title:'Overdue essay',due_date:'2026-10-05',recurrence_pattern:meta(null,'academic','csci3081w','2026-10-02','custom')}];
 window.qaKV={finance:{transactions:[{id:'tx-original',type:'expense',amount:20,category:'Food',date:'2026-10-12',note:'Existing lunch'}],goals:[],recurring:[],buckets:[],startingBalance:1000,startingBalanceDate:'2026-10-01',monthlyIncome:0,budgets:{}}};
+window.qaVersions={finance:'2026-10-12T00:00:00.000Z'};
+window.qaTasks.push({...base,id:'legacy-course',title:'MADR 3012 Lecture',description:'10:00 - 11:00',due_date:'2026-10-13',recurrence_pattern:null},{...base,id:'span-class',title:'SPAN 1001 Class',description:'12:00 - 13:00',due_date:'2026-10-13',recurrence_pattern:meta(null,'academic','span1001',null,'day')});
 window.qaRequests=[];
 window.qaFailFinance=false;
 const originalFetch=window.fetch;
@@ -26,8 +28,20 @@ window.fetch=async(input,init={})=>{
  }
  if(url.pathname.endsWith('/user_kv')){
   if(window.qaFailFinance)return result({message:'QA sync unavailable'},503);
-  if(method==='POST'){const row=JSON.parse(init.body);window.qaKV[row.key]=row.data;return new Response(null,{status:204})}
-  const key=url.searchParams.get('key')?.replace('eq.','');return result(window.qaKV[key]?{data:window.qaKV[key]}:null);
+  const key=url.searchParams.get('key')?.replace('eq.','');
+  if(method==='POST'){
+   const row=JSON.parse(init.body);
+   if(window.qaKV[row.key] && new Headers(init.headers).get('prefer')?.includes('ignore-duplicates'))return result([]);
+   window.qaKV[row.key]=row.data;window.qaVersions[row.key]=row.updated_at;
+   return result([{data:row.data,updated_at:row.updated_at}]);
+  }
+  if(method==='PATCH'){
+   const expected=url.searchParams.get('updated_at')?.replace('eq.','');
+   if(expected!==window.qaVersions[key])return result([]);
+   const row=JSON.parse(init.body);window.qaKV[key]=row.data;window.qaVersions[key]=row.updated_at;
+   return result([{data:row.data,updated_at:row.updated_at}]);
+  }
+  return result(window.qaKV[key]?{data:window.qaKV[key],updated_at:window.qaVersions[key]||'2026-10-12T00:00:00.000Z'}:null);
  }
  return result([]);
 };

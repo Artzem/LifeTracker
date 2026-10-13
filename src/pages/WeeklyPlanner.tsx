@@ -5,13 +5,14 @@ import { DurationCalendar } from '@/components/planner/DurationCalendar'
 import { PlanningEntryForm, type PlanningEntryValues } from '@/components/planner/PlanningEntryForm'
 import { Modal } from '@/components/ui/Modal'
 import { isPlanningEntry, matchesPlanningPeriod } from '@/utils/monthlyPlanner'
-import { taskCategory } from '@/utils/taskMetadata'
+import { taskCategory, taskColor, taskClass, matchesTaskFilters } from '@/utils/taskMetadata'
+import { useClasses } from '@/context/ClassesContext'
 import React, { useState, useMemo, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-pangea/dnd'
 import {
   format, addDays, subDays, startOfWeek, isToday,
-  parseISO, isValid, isSameDay,
+  parseISO, isValid, isSameDay, startOfMonth, endOfMonth, endOfWeek, eachDayOfInterval, addMonths, subMonths,
 } from 'date-fns'
 import { useTasks } from '@/hooks/useTasks'
 import { useAuth } from '@/context/AuthContext'
@@ -93,6 +94,7 @@ const TaskRow: React.FC<{
   onUpdate: (id: string, title: string, from: string, to: string, category: string | null, notes: string, metadata?: Partial<Task>) => void
   getAutoTitle?: (category: string) => string | null
 }> = ({ task, onToggle, onDelete, onUpdate, getAutoTitle }) => {
+  const { classes } = useClasses()
   const [editing, setEditing]   = useState(false)
   const { display, notes: taskNotes, rawFrom, rawTo } = parseTime(task.description)
   const [title, setTitle]       = useState(task.title)
@@ -100,8 +102,9 @@ const TaskRow: React.FC<{
   const [to, setTo]             = useState(rawTo)
   const [editNotes, setEditNotes] = useState(taskNotes)
   const [category, setCategory] = useState(() => categoryFromPattern(task.recurrence_pattern))
-  const [mainCategory, setMainCategory] = useState(taskCategory(task))
-  const [classId, setClassId] = useState(task.class_id ?? null)
+  const [mainCategory, setMainCategory] = useState(taskCategory(task, classes))
+  const [classId, setClassId] = useState(taskClass(task, classes)?.id ?? null)
+  const color = taskColor(task, classes)
   const done = task.status === 'done'
 
   const openEdit = () => {
@@ -110,7 +113,7 @@ const TaskRow: React.FC<{
     setTo(rawTo)
     setEditNotes(taskNotes)
     setCategory(categoryFromPattern(task.recurrence_pattern))
-    setMainCategory(taskCategory(task));setClassId(task.class_id ?? null)
+    setMainCategory(taskCategory(task, classes));setClassId(taskClass(task, classes)?.id ?? null)
     setEditing(true)
   }
 
@@ -157,7 +160,8 @@ const TaskRow: React.FC<{
 
   return (
     <motion.div layout initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }}
-      className="group flex items-center gap-3 py-2.5 px-1 border-b border-slate-100 dark:border-slate-800/60 last:border-0"
+      className="group flex items-center gap-3 py-2.5 px-2 border-l-4 border-b border-slate-100 dark:border-slate-800/60 last:border-b-0"
+      style={{ borderLeftColor: color, backgroundColor: `${color}0c` }}
     >
       <button onClick={() => onToggle(task.id)}
         className={cn(
@@ -306,6 +310,8 @@ const TemplatePanel: React.FC<{
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export const WeeklyPlanner: React.FC = () => {
+  const { classes } = useClasses()
+  const [calendarView, setCalendarView] = useState<'week' | 'month'>('week')
   const { user } = useAuth()
   const {
     tasks, loading: tasksLoading, error: tasksError,
@@ -318,9 +324,9 @@ export const WeeklyPlanner: React.FC = () => {
   const [classFilter, setClassFilter] = useState('all')
   const [planEditor, setPlanEditor] = useState<{task:Task | null} | null>(null)
   const [actionError, setActionError] = useState('')
-  const matchesCategory = (t:Task) => (categoryFilter === 'all' || taskCategory(t) === categoryFilter) && (classFilter === 'all' || t.class_id === classFilter)
+  const matchesCategory = (t: Task) => matchesTaskFilters(t, categoryFilter, classFilter, classes)
   const [selectedDate, setSelectedDate] = useState(new Date())
-  const [weekStart, setWeekStart]       = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }))
+  const weekStart = useMemo(() => startOfWeek(selectedDate, { weekStartsOn: 1 }), [selectedDate])
   const [adding, setAdding]             = useState(false)
   const [showTemplates, setShowTemplates] = useState(false)
   const [shifting, setShifting]           = useState(false)
@@ -330,6 +336,14 @@ export const WeeklyPlanner: React.FC = () => {
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart])
 
 
+  const calendarDays = useMemo(() => calendarView === 'week' ? days : eachDayOfInterval({
+    start: startOfWeek(startOfMonth(selectedDate), { weekStartsOn: 1 }),
+    end: endOfWeek(endOfMonth(selectedDate), { weekStartsOn: 1 }),
+  }), [calendarView, days, selectedDate])
+  const calendarEntries = tasks.filter(t => !t.recurrence_pattern?.startsWith('template:') && matchesCategory(t))
+  const navigateCalendar = (direction: number) => setSelectedDate(date => calendarView === 'month'
+    ? direction > 0 ? addMonths(date, 1) : subMonths(date, 1)
+    : addDays(date, direction * 7))
   const dateKey = format(selectedDate, 'yyyy-MM-dd')
 
   const dayTasks = useMemo(() =>
@@ -350,7 +364,7 @@ export const WeeklyPlanner: React.FC = () => {
         if (bHasTime) return 1
         return a.position - b.position
       }),
-    [tasks, selectedDate, categoryFilter, classFilter]
+    [tasks, selectedDate, categoryFilter, classFilter, classes]
   )
 
 
@@ -423,9 +437,20 @@ export const WeeklyPlanner: React.FC = () => {
       <section className="card m-4 sm:m-6 p-4 space-y-3">
         {(tasksError || actionError) && <p role="alert" className="text-sm text-rose-500">{actionError || tasksError}</p>}
         {tasksLoading && <p role="status" className="text-sm text-slate-400">Loading tasks…</p>}
-        <div className="flex flex-wrap justify-between gap-2"><h2 className="font-semibold text-slate-800 dark:text-slate-100">Weekly plans</h2><button className="text-sm font-semibold text-violet-400" disabled={tasksLoading} onClick={() => setPlanEditor({task:null})}>+ Add planned task</button></div>
+        <div className="flex flex-wrap justify-between gap-2"><h2 className="font-semibold text-slate-800 dark:text-slate-100">{calendarView === 'month' ? 'Monthly schedule' : 'Weekly schedule'}</h2><button className="text-sm font-semibold text-violet-400" disabled={tasksLoading} onClick={() => setPlanEditor({task:null})}>+ Add planned task</button></div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1" role="group" aria-label="Calendar view">
+            {(['week', 'month'] as const).map(view => <button key={view} aria-pressed={calendarView === view} onClick={() => setCalendarView(view)} className={cn('rounded-md px-3 py-1.5 text-xs font-semibold capitalize', calendarView === view ? 'bg-white dark:bg-slate-700 text-violet-500 shadow-sm' : 'text-slate-500')}>{view}</button>)}
+          </div>
+          <div className="flex items-center gap-2">
+            <button aria-label={`Previous ${calendarView}`} onClick={() => navigateCalendar(-1)} className="p-1.5 text-slate-400"><ChevronLeft size={16} /></button>
+            <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{format(selectedDate, 'MMMM yyyy')}</span>
+            <button onClick={() => setSelectedDate(new Date())} className="text-xs text-violet-500">Today</button>
+            <button aria-label={`Next ${calendarView}`} onClick={() => navigateCalendar(1)} className="p-1.5 text-slate-400"><ChevronRight size={16} /></button>
+          </div>
+        </div>
         <TaskFilters category={categoryFilter} classId={classFilter} onChange={(cat,id) => {setCategoryFilter(cat);setClassFilter(id)}} />
-        <div className="overflow-x-auto"><div className="min-w-[560px]"><div className="grid grid-cols-7 text-center text-xs text-slate-400">{days.map(day => <span key={format(day,'yyyy-MM-dd')}>{format(day,'EEE')}</span>)}</div><DurationCalendar days={days} month={selectedDate} selectedDate={dateKey} entries={tasks.filter(t => isPlanningEntry(t) && matchesCategory(t))} onDay={key => setSelectedDate(parseISO(key))} onAdd={key => {setSelectedDate(parseISO(key));setPlanEditor({task:null})}} onEdit={task => setPlanEditor({task})} /></div></div>
+        <div className="overflow-x-auto"><div className="min-w-[560px]"><div className="grid grid-cols-7 text-center text-xs text-slate-400">{days.map(day => <span key={format(day,'yyyy-MM-dd')}>{format(day,'EEE')}</span>)}</div><DurationCalendar days={calendarDays} month={selectedDate} selectedDate={dateKey} entries={calendarEntries} onDay={key => setSelectedDate(parseISO(key))} onAdd={key => {setSelectedDate(parseISO(key));setPlanEditor({task:null})}} onEdit={task => { setSelectedDate(parseISO(task.due_date ?? dateKey)); if (isPlanningEntry(task)) setPlanEditor({task}); else setClassificationEditor(task) }} /></div></div>
         <div className="space-y-2">{tasks.filter(t => isPlanningEntry(t) && matchesCategory(t) && matchesPlanningPeriod(t,'day',dateKey)).map(task => <button key={task.id} onClick={() => setPlanEditor({task})} className="flex w-full items-center justify-between rounded-lg bg-slate-50 dark:bg-slate-800/50 p-2 text-left text-sm text-slate-700 dark:text-slate-200"><span className={task.status === 'done' ? 'line-through opacity-50' : ''}>{task.title}</span><TaskCategoryBadge task={task} /></button>)}</div>
       </section>
       <Modal open={!!planEditor} onClose={() => setPlanEditor(null)} title={planEditor?.task ? 'Edit task' : 'New task'}>{planEditor && <PlanningEntryForm entry={planEditor.task} selectedDate={dateKey} initialKind="task" onClose={() => setPlanEditor(null)} onSave={async (values:PlanningEntryValues) => {if(!user)throw new Error('Please sign in');if(planEditor.task)await updateTask(planEditor.task.id,values);else await createTask({...values,user_id:user.id,is_recurring:false,position:tasks.length})}} />}</Modal>
@@ -442,17 +467,17 @@ export const WeeklyPlanner: React.FC = () => {
             </p>
           </div>
           <div className="flex items-center gap-1">
-            <button onClick={() => { const p = subDays(weekStart, 7); setWeekStart(p); setSelectedDate(p) }}
+            <button onClick={() => { const p = subDays(weekStart, 7); setSelectedDate(p) }}
               className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
               <ChevronLeft size={16} />
             </button>
             {!isToday(selectedDate) && (
-              <button onClick={() => { const t = new Date(); setWeekStart(startOfWeek(t, { weekStartsOn: 1 })); setSelectedDate(t) }}
+              <button onClick={() => { setSelectedDate(new Date()) }}
                 className="text-xs px-2.5 py-1 rounded-lg text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/30 font-medium transition-colors">
                 Today
               </button>
             )}
-            <button onClick={() => { const n = addDays(weekStart, 7); setWeekStart(n); setSelectedDate(n) }}
+            <button onClick={() => { const n = addDays(weekStart, 7); setSelectedDate(n) }}
               className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
               <ChevronRight size={16} />
             </button>
@@ -498,7 +523,7 @@ export const WeeklyPlanner: React.FC = () => {
                     </p>
                   ) : (
                     dayTasks.filter(t => !parseTime(t.description).rawFrom).map((task) => (
-                      <div key={task.id} className="flex items-start gap-2 p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                      <div key={task.id} className="flex items-start gap-2 p-2 rounded-lg border-l-4 hover:bg-slate-50 dark:hover:bg-slate-800/30" style={{ borderLeftColor: taskColor(task, classes) }}>
                         <button onClick={() => toggleTask(task.id)}
                           className={cn(
                             'w-4 h-4 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-all mt-0.5',
@@ -510,6 +535,7 @@ export const WeeklyPlanner: React.FC = () => {
                           <p className={cn('text-sm text-slate-800 dark:text-slate-200', task.status === 'done' && 'line-through text-slate-400 dark:text-slate-500')}>
                             {task.title}
                           </p>
+                          <TaskCategoryBadge task={task} />
                         </div>
                         <button onClick={() => deleteTask(task.id)} className="p-1 text-slate-300 hover:text-rose-400 flex-shrink-0">
                           <X size={12} />

@@ -9,7 +9,7 @@ const temp = await mkdtemp(join(tmpdir(), 'lifetracker-tests-'))
 try {
   const output = join(temp, 'planner.mjs')
   await build({ stdin: { contents: `export * from './src/utils/taskMetadata'; export * from './src/utils/monthlyPlanner'; export * from './src/utils/calendarLayout';`, resolveDir: process.cwd(), loader: 'ts' }, outfile: output, bundle: true, platform: 'node', format: 'esm', alias: { '@': resolve('src') } })
-  const { encodeTask, decodeTask, planningRange, matchesPlanningPeriod, calendarSegments, taskColor, DEFAULT_CLASSES } = await import(pathToFileURL(output))
+  const { encodeTask, decodeTask, planningRange, matchesPlanningPeriod, calendarSegments, taskColor, taskCategory, taskClass, matchesTaskFilters, DEFAULT_CLASSES } = await import(pathToFileURL(output))
   const base = { id: 'task-1', user_id: 'user-1', title: 'Research', description: null, status: 'todo', priority: 'high', due_date: '2026-10-18', is_recurring: false, recurrence_pattern: null, position: 0, completed_at: null, created_at: '', updated_at: '' }
   for (const pattern of [null, 'daily', 'category:react', 'template:Morning', 'planner:{"kind":"task","scope":"week","anchor":"2026-10-12"}']) {
     const task = { ...base, recurrence_pattern: pattern, category: 'academic', class_id: 'csci3081w', start_date: '2026-10-12', duration: 'week' }
@@ -40,5 +40,16 @@ try {
   assert.equal(taskColor({...base,category:'academic',class_id:'madr3012'}, DEFAULT_CLASSES), '#f97316')
   assert.equal(taskColor({...base,category:'academic',class_id:'madr3012'}, DEFAULT_CLASSES.map(c=>({...c,archived:true}))), '#f97316', 'removing a class must preserve its historical color')
   assert.equal([{ ...custom, status:'done' }].filter(t=>matchesPlanningPeriod(t,'month','2026-10-12')).length, 1, 'completion history must count the task once')
+  const legacyClass = { ...base, title: 'MADR 3012 Lecture', description: '10:00 - 11:00', is_academic: false }
+  assert.equal(taskCategory(legacyClass), 'academic')
+  assert.equal(taskClass({ ...legacyClass, title: 'CSCI 3081 Lecture' }, DEFAULT_CLASSES).id, 'csci3081w')
+  assert.equal(taskClass({ ...legacyClass, title: 'CSCI 30810' }, DEFAULT_CLASSES), undefined)
+  assert.equal(taskClass(legacyClass, DEFAULT_CLASSES).id, 'madr3012')
+  assert.equal(matchesTaskFilters(legacyClass, 'academic', 'madr3012', DEFAULT_CLASSES), true)
+  assert.equal(matchesTaskFilters(legacyClass, 'work', 'all', DEFAULT_CLASSES), false)
+  assert.equal(taskColor(legacyClass, DEFAULT_CLASSES), '#f97316')
+  assert.notEqual(taskColor(legacyClass, DEFAULT_CLASSES), taskColor({ ...legacyClass, title: 'SPAN 1001' }, DEFAULT_CLASSES))
+  assert.equal(taskCategory({ ...legacyClass, category: 'personal' }), 'personal', 'explicit personal classification must remain personal')
+  assert.equal(calendarSegments([legacyClass], dates).length, 1, 'timed schedule entries must appear in the calendar')
   console.log('Planner regression checks passed: metadata compatibility, inclusive ranges, legacy plans, continuation, collision-free bars, historical colors, unique task counts.')
 } finally { await rm(temp, { recursive: true, force: true }) }
