@@ -55,20 +55,21 @@ function FinanceStatus() {
   const { loading, error, reload, conflict, useServerCopy, downloadBackup } = useFinance()
   const { pathname } = useLocation()
   if (!pathname.startsWith('/finance')) return null
-  if (error) return <div role="alert" className="m-4 rounded-xl bg-rose-950/20 p-3 text-sm text-rose-500">{error} <div className="mt-2 flex flex-wrap gap-3"><button className="underline" onClick={() => void reload()}>Retry</button><button className="underline" onClick={downloadBackup}>Download backup</button>{conflict && <button className="underline" onClick={() => { if (window.confirm('Use the server copy? This browser’s current copy will remain in the backup.')) void useServerCopy() }}>Use server copy</button>}</div></div>
+  if (error) return <div role="alert" className="m-4 rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20 p-3 text-sm text-amber-700 dark:text-amber-400"><p>{error}</p><p className="mt-1 text-xs text-amber-600/80 dark:text-amber-500/80">You can keep adding expenses — they are saved on this device and sent again automatically.</p><div className="mt-2 flex flex-wrap gap-3"><button className="underline" onClick={() => void reload()}>Retry now</button><button className="underline" onClick={downloadBackup}>Download backup</button>{conflict && <button className="underline" onClick={() => { if (window.confirm('Use the server copy? This browser’s current copy will remain in the backup.')) void useServerCopy() }}>Use server copy</button>}</div></div>
   return loading ? <p role="status" className="m-4 text-sm text-slate-400">Loading Finance…</p> : null
 }
 export const AppLayout = () => <ClassesProvider><FinanceProvider><TasksProvider><Layout /></TasksProvider></FinanceProvider></ClassesProvider>
 
 function SectionContent() {
-  const { loading, error, data } = useFinance()
+  const { loading, data } = useFinance()
   const { pathname } = useLocation()
-  if (pathname.startsWith('/finance') && (loading || error)) {
+  // Only the very first load hides the page, so an empty list is never
+  // mistaken for "no records". Edits stay enabled even when a sync fails —
+  // they are kept on the device and replayed.
+  if (pathname.startsWith('/finance') && loading) {
     const hasSavedData = data.buckets.length > 0 || data.transactions.length > 0 ||
       data.goals.length > 0 || data.recurring.length > 0 || data.startingBalance !== 0
     if (!hasSavedData) return null
-    // Keep saved records visible during sync failures, while preventing edits.
-    return <fieldset disabled aria-busy={loading} className="min-w-0"><Outlet /></fieldset>
   }
   return <Outlet />
 }

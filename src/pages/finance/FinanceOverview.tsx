@@ -7,7 +7,7 @@ import {
 import { useFinance } from '@/hooks/useFinance'
 import {
   monthlyTotals, spendingByCategory, incomeByCategory,
-  last6MonthsData, categoryEmoji, fmt, fmtDecimal, monthKey,
+  last6MonthsData, categoryEmoji, fmt, fmtDecimal, fmtDay, safeDay, monthKey,
   type Transaction, type TransactionType, type RecurringTransaction, type FinanceCategory,
 } from '@/services/financeService'
 import { TrendingUp, TrendingDown, Plus, X, ArrowRight, Trash2, RotateCw, Pencil, Check, ChevronLeft, ChevronRight } from '@/components/ui/Icons'
@@ -45,7 +45,7 @@ const QuickAdd: React.FC<{
     e.preventDefault()
     const num = parseFloat(amount)
     if (!num || num <= 0) return
-    const tx = { type, amount: num, category, date, note: note.trim() }
+    const tx = { type, amount: num, category, date: safeDay(date, today), note: note.trim() }
     if (recurring) {
       onAddRecurring({ type, amount: num, category, note: note.trim() }, tx)
     } else {
@@ -224,7 +224,7 @@ const CategoryDetail: React.FC<{
     if (!editingId) return
     const n = parseFloat(editAmount)
     if (!n || n <= 0) return
-    onEdit(editingId, { amount: n, note: editNote.trim(), date: editDate })
+    onEdit(editingId, { amount: n, note: editNote.trim(), date: safeDay(editDate, format(new Date(), 'yyyy-MM-dd')) })
     setEditingId(null)
   }
 
@@ -232,7 +232,7 @@ const CategoryDetail: React.FC<{
     e.preventDefault()
     const n = parseFloat(addAmount)
     if (!n || n <= 0) return
-    onAdd({ type, amount: n, category, note: addNote.trim(), date: addDate })
+    onAdd({ type, amount: n, category, note: addNote.trim(), date: safeDay(addDate, format(new Date(), 'yyyy-MM-dd')) })
     setAddAmount('')
     setAddNote('')
     setAdding(false)
@@ -345,7 +345,7 @@ const CategoryDetail: React.FC<{
                   <div className="flex items-center gap-3">
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">{tx.note || category}</p>
-                      <p className="text-[11px] text-slate-400">{format(new Date(tx.date + 'T12:00:00'), 'MMM d, yyyy')}</p>
+                      <p className="text-[11px] text-slate-400">{fmtDay(tx.date)}</p>
                     </div>
                     <span className={cn('text-sm font-bold tabular-nums', tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400')}>
                       {tx.type === 'income' ? '+' : '−'}{fmtDecimal(tx.amount)}
@@ -919,7 +919,7 @@ export const FinanceOverview: React.FC = () => {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">{tx.note || tx.category}</p>
-                <p className="text-[11px] text-slate-400">{tx.category} · {format(new Date(tx.date + 'T12:00:00'), 'MMM d')}</p>
+                <p className="text-[11px] text-slate-400">{tx.category} · {fmtDay(tx.date, 'MMM d')}</p>
               </div>
               <span className={cn('text-sm font-bold tabular-nums', tx.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400')}>
                 {tx.type === 'income' ? '+' : '−'}{fmt(tx.amount)}

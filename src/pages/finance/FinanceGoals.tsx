@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { format } from 'date-fns'
 import { useFinance } from '@/hooks/useFinance'
 import {
-  GOAL_COLORS, fmtDecimal, BUCKET_CATEGORIES, bucketCategoryOf, guessBucketCategory,
+  GOAL_COLORS, fmtDecimal, fmtDay, fmtMonth, safeDay, BUCKET_CATEGORIES, bucketCategoryOf, guessBucketCategory,
   type BudgetBucket, type BucketItem, type BucketCategory,
 } from '@/services/financeService'
 import { Plus, X, Trash2, Check, ChevronDown } from '@/components/ui/Icons'
@@ -86,7 +86,7 @@ const BucketItemRow: React.FC<{
         )}
       </div>
       <span className="text-[10px] text-slate-300 dark:text-slate-600">
-        {format(new Date(item.date + 'T12:00:00'), 'MMM d, yyyy')}
+        {fmtDay(item.date)}
       </span>
     </div>
 
@@ -212,8 +212,7 @@ const monthsOf = (items: BucketItem[]) => {
     }))
 }
 
-const monthLabel = (key: string) =>
-  key === 'undated' ? 'Undated' : format(new Date(key + '-01T12:00:00'), 'MMMM yyyy')
+const monthLabel = (key: string) => fmtMonth(key)
 
 const BucketCard: React.FC<{
   bucket: BudgetBucket
@@ -247,9 +246,11 @@ const BucketCard: React.FC<{
     const n = parseFloat(itemAmount)
     if (!n || n <= 0) return
     const note = itemNote.trim()
-    onAddItem(bucket.id, { amount: n, note, date: itemDate })
+    // A cleared date field yields '', which would save an unreadable record.
+    const date = safeDay(itemDate, format(new Date(), 'yyyy-MM-dd'))
+    onAddItem(bucket.id, { amount: n, note, date })
     // Reveal where it landed — the month, and its category in either layout
-    const monthKey = itemDate.slice(0, 7)
+    const monthKey = date.slice(0, 7)
     const cat = guessBucketCategory(note)
     setOpenMonths(prev => ({ ...prev, [monthKey]: true }))
     setOpenGroups(prev => ({ ...prev, [`${monthKey}:${cat}`]: true, [`all:${cat}`]: true }))
@@ -413,7 +414,8 @@ export const FinanceGoals: React.FC = () => {
       type: 'expense',
       amount: item.amount,
       category: 'ETC',
-      date: item.date,
+      // Older items may carry a blank date; a tracker row needs a real month.
+      date: safeDay(item.date, format(new Date(), 'yyyy-MM-dd')),
       note: item.note || 'Trip/event expense',
     })
   }

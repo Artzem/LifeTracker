@@ -1,9 +1,9 @@
 import React, { useState, useMemo } from 'react'
-import { format, startOfMonth, endOfMonth, parseISO } from 'date-fns'
+import { format } from 'date-fns'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useFinance } from '@/hooks/useFinance'
 import {
-  categoryEmoji, fmt, monthKey,
+  categoryEmoji, fmt, fmtDay, safeDay, monthKey,
   type Transaction, type TransactionType, type FinanceCategory,
 } from '@/services/financeService'
 import { Plus, X, ChevronLeft, ChevronRight, Trash2, Pencil, Check } from '@/components/ui/Icons'
@@ -35,7 +35,7 @@ const AddForm: React.FC<{
     e.preventDefault()
     const num = parseFloat(amount)
     if (!num || num <= 0) return
-    onAdd({ type, amount: num, category, date, note: note.trim() })
+    onAdd({ type, amount: num, category, date: safeDay(date, today), note: note.trim() })
     setAmount(''); setNote('')
   }
 
@@ -132,7 +132,7 @@ const TxRow: React.FC<{
   const cats = tx.type === 'income' ? incomeCats : expenseCats
 
   const save = () => {
-    onEdit(tx.id, { amount: parseFloat(amount) || tx.amount, category, note, date })
+    onEdit(tx.id, { amount: parseFloat(amount) || tx.amount, category, note, date: safeDay(date, tx.date) })
     setEditing(false)
   }
 
@@ -184,7 +184,7 @@ const TxRow: React.FC<{
         <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
           {tx.note || tx.category}
         </p>
-        <p className="text-[11px] text-slate-400">{tx.category} · {format(parseISO(tx.date), 'MMM d, yyyy')}</p>
+        <p className="text-[11px] text-slate-400">{tx.category} · {fmtDay(tx.date)}</p>
       </div>
       <span className={cn(
         'text-sm font-bold tabular-nums',

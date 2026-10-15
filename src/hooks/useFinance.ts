@@ -15,7 +15,7 @@ import {
   type BudgetBucket, type BucketItem, type BucketCategory, type FinanceCategory, type TransactionType,
 } from '@/services/financeService'
 import { supabase } from '@/lib/supabase'
-import { backupFinance, sameFinance, writeFinance, FINANCE_CONFLICT, readFinance, type FinanceSnapshot, downloadFinanceBackup, decodeFinancePending, saveFinancePending, clearFinancePending } from '@/lib/financeSync'
+import { backupFinance, sameFinance, mergeFinance, pushFinance, FINANCE_CONFLICT, readFinance, type FinanceSnapshot, downloadFinanceBackup, decodeFinancePending, saveFinancePending, clearFinancePending } from '@/lib/financeSync'
 
 const EMPTY: FinanceData = {
   transactions: [], goals: [], recurring: [], buckets: [],
@@ -33,6 +33,13 @@ function normalizeFinance(value: FinanceData | null): FinanceData {
   }
 }
 
+const message = (e: unknown, fallback: string) =>
+  e && typeof e === 'object' && 'message' in e ? String(e.message) : fallback
+
+// What the server is known to hold, per signed-in user. `synced` is the merge
+// base: the last document this browser and the server agreed on.
+interface FinanceSession { userId: string | undefined; remote: FinanceSnapshot | null; synced: FinanceData | null }
+
 function useFinanceState() {
   const { user } = useAuth()
 
@@ -45,23 +52,77 @@ function useFinanceState() {
   const [error, setError] = useState<string | null>(null)
   const current = useRef(data)
   const writeQueue = useRef<Promise<void>>(Promise.resolve())
-  const generation = useRef(0)
+  const loadToken = useRef(0)
+  const lastLoad = useRef(0)
   const pending = useRef<FinanceData | null>(null)
-  const sync = useRef<{ userId: string | undefined; remote: FinanceSnapshot | null; ready: boolean }>({ userId: user?.id, remote: null, ready: false })
+  const storageFailed = useRef(false)
+  const sync = useRef<FinanceSession>({ userId: user?.id, remote: null, synced: null })
   const userId = user?.id
+
+  // Make a document the one this browser shows, caches and still owes the
+  // server. Local storage failing is recorded, never thrown: an edit that only
+  // reaches the server is still better than a refused edit.
+  const commit = useCallback((owner: string, next: FinanceData, session: FinanceSession) => {
+    const normalized = normalizeFinance(next)
+    current.current = normalized
+    const owed = !sameFinance(session.synced, normalized)
+    pending.current = owed ? normalized : null
+    setData(normalized)
+    try {
+      saveFinanceData(owner, normalized)
+      if (owed) saveFinancePending(owner, normalized, session.synced)
+      else clearFinancePending(owner, normalized)
+      storageFailed.current = false
+    } catch { storageFailed.current = true }
+    return normalized
+  }, [])
+
+  // Send whatever this browser now holds to the server, combining it with any
+  // edit another device made in the meantime. Never drops the user's edit.
+  const flush = useCallback((session: FinanceSession) => {
+    const owner = session.userId
+    if (!owner) return
+    writeQueue.current = writeQueue.current.catch(() => {}).then(async () => {
+      let settled = false
+      for (let attempt = 0; attempt < 8 && !settled; attempt++) {
+        if (session !== sync.current) return
+        const doc = current.current
+        if (sameFinance(session.synced, doc)) { settled = true; break }
+        const push = await pushFinance(owner, doc, session.synced, session.remote)
+        session.remote = push.snapshot
+        session.synced = push.snapshot.data
+        try { localStorage.setItem(`finance_synced_${owner}`, JSON.stringify(push.snapshot.data)) } catch { /* storage full; the server copy is authoritative anyway */ }
+        if (session !== sync.current) return
+        const server = normalizeFinance(push.snapshot.data)
+        // Edits that arrived while the write was in flight get replayed on top
+        // of what the server accepted, then pushed on the next pass.
+        if (current.current !== doc) { if (push.merged) commit(owner, mergeFinance(doc, current.current, server), session) }
+        else { if (push.merged) commit(owner, server, session); else commit(owner, doc, session); settled = true }
+      }
+      if (session !== sync.current) return
+      if (!settled) throw new Error('Finance changes could not be saved after several tries. They are kept on this device — retry when your connection is stable.')
+      setError(null)
+    }).catch(e => {
+      // The edit stays in state and in finance_pending_<user>; a retry, the
+      // next focus or regained connectivity replays it.
+      if (session === sync.current) setError(message(e, 'Finance changes are saved on this device but could not sync. Retry when online.'))
+    })
+  }, [commit])
+
   const load = useCallback(async (useServer = false) => {
-    const token = ++generation.current
+    const token = ++loadToken.current
     if (!userId) { setLoading(false); return }
+    const session = sync.current
+    lastLoad.current = Date.now()
     setLoading(true)
     setError(null)
     try {
-      const session = sync.current
+      const started = current.current
       await writeQueue.current
-      if (token !== generation.current) return
-      session.ready = false
+      if (token !== loadToken.current || session !== sync.current) return
       const snapshot = await readFinance(userId)
+      if (token !== loadToken.current || session !== sync.current) return
       const remote = snapshot?.data ?? null
-      if (token !== generation.current) return
       const localRaw = localStorage.getItem(`finance_${userId}`)
       const pendingRaw = localStorage.getItem(`finance_pending_${userId}`)
       backupFinance(userId, 'local', localRaw)
@@ -70,43 +131,42 @@ function useFinanceState() {
       const baselineRaw = localStorage.getItem(`finance_synced_${userId}`)
       const baseline = baselineRaw ? JSON.parse(baselineRaw) as FinanceData : null
       const local = localRaw ? JSON.parse(localRaw) as FinanceData : null
-      const savedPending = decodeFinancePending(pendingRaw)
-      const unsynced = useServer ? null : savedPending?.data ?? pending.current
-      // A legacy cache may contain lost records. Never silently choose either copy.
-      if (!useServer && remote && local && !sameFinance(normalizeFinance(remote), normalizeFinance(local)) && (!baselineRaw || !sameFinance(normalizeFinance(local), normalizeFinance(baseline)))) {
-        if (!unsynced || !savedPending?.hasBase || !sameFinance(normalizeFinance(remote), normalizeFinance(savedPending.base))) throw new Error(FINANCE_CONFLICT)
-      }
-      let latest = snapshot
-      if (unsynced && !sameFinance(remote, unsynced)) {
-        if (!savedPending?.hasBase || !sameFinance(normalizeFinance(remote), normalizeFinance(savedPending.base))) throw new Error(FINANCE_CONFLICT)
-        latest = await writeFinance(userId, unsynced, snapshot)
-      }
+      const savedPending = useServer ? null : decodeFinancePending(pendingRaw)
       if (useServer && !remote) throw new Error('No server copy is available. Your local records are preserved.')
-      let finData = unsynced ?? remote ?? local ?? { ...EMPTY }
+
+      // Combine this browser's copy with the server's instead of forcing a
+      // choice: a record only one side has is kept unless the base proves it
+      // was deleted. Without a base (legacy caches) nothing is dropped.
+      let finData = normalizeFinance(useServer ? remote : savedPending?.data ?? local ?? remote)
+      if (!useServer && remote && !sameFinance(finData, remote)) {
+        const base = savedPending?.hasBase ? savedPending.base : baseline
+        finData = normalizeFinance(mergeFinance(base, finData, normalizeFinance(remote)))
+      }
+      const { data: withRecurring } = applyRecurring(finData, format(new Date(), 'yyyy-MM-dd'))
+      finData = withRecurring
+
+      let latest = snapshot
+      if (!sameFinance(finData, remote)) {
+        const push = await pushFinance(userId, finData, remote, snapshot)
+        latest = push.snapshot
+        finData = normalizeFinance(push.snapshot.data)
+      }
+      if (token !== loadToken.current || session !== sync.current) return
       session.remote = latest
-      if (!remote && !unsynced && local) {
-        session.remote = await writeFinance(userId, local, null)
-      }
-      finData = normalizeFinance(finData)
-      const { data: final, changed } = applyRecurring(finData, format(new Date(), 'yyyy-MM-dd'))
-      if (changed) {
-        session.remote = await writeFinance(userId, final, session.remote)
-      }
-      if (token !== generation.current) return
-      pending.current = null
-      clearFinancePending(userId, useServer ? savedPending?.data ?? final : unsynced ?? final)
-      localStorage.setItem(`finance_synced_${userId}`, JSON.stringify(session.remote?.data ?? null))
-      saveFinanceData(userId, final)
-      session.ready = true
-      current.current = final
-      setData(final)
+      session.synced = latest?.data ?? null
+      try { localStorage.setItem(`finance_synced_${userId}`, JSON.stringify(session.synced)) } catch { /* storage full */ }
+      if (savedPending) clearFinancePending(userId, savedPending.data)
+      // An edit made while this load ran must survive it.
+      if (current.current !== started) finData = mergeFinance(started, current.current, finData)
+      commit(userId, finData, session)
+      flush(session)
     } catch (e) {
-      if (token === generation.current) setError(e && typeof e === 'object' && 'message' in e ? String(e.message) : 'Could not load Finance. Please retry.')
-    } finally { if (token === generation.current) setLoading(false) }
-  }, [userId])
+      if (token === loadToken.current) setError(message(e, 'Could not load Finance. Please retry.'))
+    } finally { if (token === loadToken.current) setLoading(false) }
+  }, [userId, commit, flush])
 
   useEffect(() => {
-    sync.current = { userId, remote: null, ready: false }
+    sync.current = { userId, remote: null, synced: null }
     try {
       const savedPending = userId ? localStorage.getItem(`finance_pending_${userId}`) : null
       pending.current = decodeFinancePending(savedPending)?.data ?? null
@@ -116,52 +176,31 @@ function useFinanceState() {
     void load()
     const onStorage = (event: StorageEvent) => { if (event.key === `finance_${userId}`) void load() }
     const onOnline = () => { void load() }
+    // Returning to a tab left open for hours should pick up other devices, but
+    // not re-read on every alt-tab.
+    const onFocus = () => { if (Date.now() - lastLoad.current > 15_000) void load() }
     const channel = userId ? supabase.channel(`finance:${userId}`).on('postgres_changes', {event:'*',schema:'public',table:'user_kv',filter:`user_id=eq.${userId}`}, payload => {
       const row = payload.new as {key?:string;data?:FinanceData}
-      if (row.key === 'finance' && !pending.current && JSON.stringify(row.data) !== JSON.stringify(current.current)) void load()
+      // jsonb reorders keys, so only a real difference may trigger a reload.
+      if (row.key === 'finance' && !pending.current && !sameFinance(row.data, current.current)) void load()
     }).subscribe() : null
     window.addEventListener('storage', onStorage)
     window.addEventListener('online', onOnline)
-    window.addEventListener('focus', onOnline)
-    return () => { ++generation.current; if(channel)void supabase.removeChannel(channel); window.removeEventListener('storage', onStorage); window.removeEventListener('online', onOnline); window.removeEventListener('focus', onOnline) }
+    window.addEventListener('focus', onFocus)
+    return () => { ++loadToken.current; if(channel)void supabase.removeChannel(channel); window.removeEventListener('storage', onStorage); window.removeEventListener('online', onOnline); window.removeEventListener('focus', onFocus) }
   }, [load, userId])
 
+  // An edit is applied and queued unconditionally — including while a load is
+  // in flight or after a failed sync. Dropping it silently is what made new
+  // trip expenses disappear.
   const persist = useCallback((next: FinanceData) => {
+    if (!userId) return
     const session = sync.current
-    if (!userId || loading || !session.ready || session.userId !== userId) return
-    try {
-      backupFinance(userId, 'before_edit', localStorage.getItem(`finance_${userId}`))
-      saveFinancePending(userId, next, session.remote?.data ?? null)
-      saveFinanceData(userId, next)
-    } catch {
-      session.ready = false
-      setError('This browser could not save your finance changes. Free up storage and retry before entering more expenses.')
-      return
-    }
-    ++generation.current // A stale load must never overwrite an edit.
-    current.current = next
-    setData(next)
-    pending.current = next
-    writeQueue.current = writeQueue.current.catch(() => {}).then(async () => {
-      if (!session.ready) throw new Error(FINANCE_CONFLICT)
-      const stored = decodeFinancePending(localStorage.getItem(`finance_pending_${userId}`))
-      if (pending.current === next && stored && sameFinance(stored.data, next)) {
-        // Advance this edit's own base after earlier saves in this tab finish.
-        saveFinancePending(userId, next, session.remote?.data ?? null)
-      }
-      session.remote = await writeFinance(userId, next, session.remote)
-      localStorage.setItem(`finance_synced_${userId}`, JSON.stringify(next))
-      if (sync.current !== session) return
-      if (pending.current === next) {
-        pending.current = null
-        clearFinancePending(userId, next)
-      }
-      setError(null)
-    }).catch(e => {
-      session.ready = false
-      if (sync.current === session) setError(e && typeof e === 'object' && 'message' in e ? String(e.message) : 'Finance changes are saved locally but could not sync. Retry when online.')
-    })
-  }, [userId, loading])
+    try { backupFinance(userId, 'before_edit', localStorage.getItem(`finance_${userId}`)) } catch { /* history is best effort */ }
+    commit(userId, next, session)
+    if (storageFailed.current) setError('This browser could not keep a local copy of your change. It is still being sent to the server — free up storage before entering more expenses.')
+    flush(session)
+  }, [userId, commit, flush])
 
   return {
     loading, error, reload: () => load(),

@@ -1,3 +1,5 @@
+import { format as formatDate } from 'date-fns'
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export type TransactionType = 'income' | 'expense'
@@ -509,5 +511,28 @@ export function fmt(amount: number): string {
 }
 
 export function fmtDecimal(amount: number): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
+    Number.isFinite(amount) ? amount : 0
+  )
+}
+
+// A record whose date was left blank or arrived malformed must never take a
+// page down: date-fns format() throws on an invalid date, and one bad record
+// used to make Finance unopenable (so the record could not be fixed either).
+// Noon keeps yyyy-MM-dd strings on their own calendar day in every timezone.
+export function fmtDay(date: string | null | undefined, pattern = 'MMM d, yyyy'): string {
+  if (!date) return 'No date'
+  const parsed = new Date(`${date}T12:00:00`)
+  return Number.isNaN(parsed.getTime()) ? date : formatDate(parsed, pattern)
+}
+
+export function fmtMonth(monthKeyValue: string, pattern = 'MMMM yyyy'): string {
+  if (!/^\d{4}-\d{2}$/.test(monthKeyValue)) return 'Undated'
+  return fmtDay(`${monthKeyValue}-01`, pattern)
+}
+
+// Dates come from <input type="date">, which yields '' when cleared.
+export function safeDay(date: string | null | undefined, fallback: string): string {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return fallback
+  return Number.isNaN(new Date(`${date}T12:00:00`).getTime()) ? fallback : date
 }
