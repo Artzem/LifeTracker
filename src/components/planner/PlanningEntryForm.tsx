@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { endOfMonth, endOfWeek, format, parseISO } from 'date-fns'
-import { TaskCategoryFields } from '@/components/tasks/TaskCategoryFields'
-import { taskCategory } from '@/utils/taskMetadata'
+import { TaskCategoryFields, useCourseInference } from '@/components/tasks/TaskCategoryFields'
+import { useClasses } from '@/context/ClassesContext'
+import { taskCategory, taskClass } from '@/utils/taskMetadata'
 import type { Priority, Task, TaskCategory, TaskStatus } from '@/types'
 import { planningDetails, planningRange, type PlanningDetails, type PlanningScope } from '@/utils/monthlyPlanner'
 import { cn } from '@/utils/helpers'
@@ -31,8 +32,12 @@ export const PlanningEntryForm: React.FC<{
   onClose: () => void
 }> = ({ entry, selectedDate, initialKind, onSave, onClose }) => {
   const details = entry ? planningDetails(entry) : null
-  const [category, setCategory] = useState<TaskCategory>(entry ? taskCategory(entry) : 'other')
-  const [classId, setClassId] = useState(entry?.class_id ?? null)
+  const { classes } = useClasses()
+  // taskCategory() needs the user's own classes; with the defaults it used to
+  // read a class as unknown and save the task as Other.
+  const [category, setCategory] = useState<TaskCategory>(entry ? taskCategory(entry, classes) : 'other')
+  const [classId, setClassId] = useState(entry?.class_id ?? (entry ? taskClass(entry, classes)?.id ?? null : null))
+  const [pickedCategory, setPickedCategory] = useState(false)
   const [status, setStatus] = useState<TaskStatus>(entry?.status ?? 'todo')
   const [kind, setKind] = useState(details?.kind ?? initialKind)
   const [title, setTitle] = useState(entry?.title ?? '')
@@ -43,6 +48,8 @@ export const PlanningEntryForm: React.FC<{
   const [deadline, setDeadline] = useState(entry?.due_date ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+
+  useCourseInference(title, category, pickedCategory, setCategory, setClassId)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -79,7 +86,7 @@ export const PlanningEntryForm: React.FC<{
       <label className="block text-xs font-semibold text-slate-500">{kind === 'note' ? 'Note' : 'Notes'}
         <textarea rows={3} value={description} onChange={e => setDescription(e.target.value)} placeholder="Ideas, details, things to remember…" className={cn(field, 'mt-1.5 resize-y')} />
       </label>
-      {kind === 'task' && <><TaskCategoryFields category={category} classId={classId} onChange={(cat, id) => { setCategory(cat); setClassId(id) }} />
+      {kind === 'task' && <><TaskCategoryFields category={category} classId={classId} onChange={(cat, id) => { setPickedCategory(true); setCategory(cat); setClassId(id) }} />
       <label className="block text-xs font-semibold text-slate-500">Status<select className={cn(field, 'mt-1.5')} value={status} onChange={e => setStatus(e.target.value as TaskStatus)}><option value="todo">Need to do</option><option value="in_progress">In progress</option><option value="done">Done</option></select></label></>}
       <div className="grid grid-cols-2 gap-3">
         <label className="block text-xs font-semibold text-slate-500">Duration

@@ -262,3 +262,8 @@ export function useTasks() {
   if (!value) throw new Error('TasksProvider is missing')
   return value
 }
+// ClassesProvider reads tasks to discover classes named in their titles, and
+// must keep working if it is ever mounted outside TasksProvider.
+export function useTasksOptional() {
+  return useContext(TasksContext)
+}

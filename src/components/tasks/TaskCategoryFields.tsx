@@ -1,8 +1,29 @@
-import { useState } from 'react'
-import { taskCategory, taskClass } from '@/utils/taskMetadata'
+import { useEffect, useState } from 'react'
+import { classMatchesCode, courseCodesIn, taskCategory, taskClass } from '@/utils/taskMetadata'
 import { useClasses } from '@/context/ClassesContext'
 import { CATEGORIES } from '@/utils/taskMetadata'
 import type { Task, TaskCategory } from '@/types'
+
+// A title naming a course ("(MADR4511W)") is an academic task: link it to the
+// class instead of saving it as Other. Only applies while the category is the
+// Other fallback and the user has not picked one, so an explicit choice wins.
+// useState setters are stable, so this settles after one pass.
+export function useCourseInference(
+  title: string,
+  category: TaskCategory,
+  picked: boolean,
+  setCategory: (category: TaskCategory) => void,
+  setClassId: (classId: string | null) => void,
+) {
+  const { classes } = useClasses()
+  useEffect(() => {
+    if (picked || category !== 'other') return
+    const code = courseCodesIn(title)[0]
+    if (!code) return
+    setCategory('academic')
+    setClassId(classes.find(item => classMatchesCode(item, code.id))?.id ?? null)
+  }, [title, category, picked, classes, setCategory, setClassId])
+}
 export const taskField = 'w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2.5 text-sm text-slate-800 dark:text-slate-200 outline-none focus:border-violet-400'
 export function TaskCategoryFields({ category, classId, onChange }: {
   category: TaskCategory; classId: string | null

@@ -1,7 +1,8 @@
 export type Priority = 'low' | 'medium' | 'high' | 'urgent'
 export type TaskCategory = 'academic' | 'personal' | 'work' | 'finance' | 'other'
 export type TaskDuration = 'day' | 'week' | 'month' | 'custom' | 'anytime'
-export interface AcademicClass { id: string; name: string; color: string; archived?: boolean }
+// `discovered` marks a class inferred from task titles, not yet saved to the user's list.
+export interface AcademicClass { id: string; name: string; color: string; archived?: boolean; discovered?: boolean }
 export type TaskStatus = 'todo' | 'in_progress' | 'done'
 export type GoalStatus = 'active' | 'completed' | 'paused'
 

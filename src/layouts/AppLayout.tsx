@@ -58,7 +58,8 @@ function FinanceStatus() {
   if (error) return <div role="alert" className="m-4 rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20 p-3 text-sm text-amber-700 dark:text-amber-400"><p>{error}</p><p className="mt-1 text-xs text-amber-600/80 dark:text-amber-500/80">You can keep adding expenses — they are saved on this device and sent again automatically.</p><div className="mt-2 flex flex-wrap gap-3"><button className="underline" onClick={() => void reload()}>Retry now</button><button className="underline" onClick={downloadBackup}>Download backup</button>{conflict && <button className="underline" onClick={() => { if (window.confirm('Use the server copy? This browser’s current copy will remain in the backup.')) void useServerCopy() }}>Use server copy</button>}</div></div>
   return loading ? <p role="status" className="m-4 text-sm text-slate-400">Loading Finance…</p> : null
 }
-export const AppLayout = () => <ClassesProvider><FinanceProvider><TasksProvider><Layout /></TasksProvider></FinanceProvider></ClassesProvider>
+// ClassesProvider reads tasks to discover classes from their titles, so it sits inside TasksProvider.
+export const AppLayout = () => <TasksProvider><ClassesProvider><FinanceProvider><Layout /></FinanceProvider></ClassesProvider></TasksProvider>
 
 function SectionContent() {
   const { loading, data } = useFinance()

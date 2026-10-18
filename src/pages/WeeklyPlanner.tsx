@@ -1,6 +1,6 @@
 import { TaskCategoryBadge } from '@/components/tasks/TaskCategoryBadge'
 import { TaskFilters } from '@/components/tasks/TaskFilters'
-import { TaskCategoryFields, TaskClassificationForm } from '@/components/tasks/TaskCategoryFields'
+import { TaskCategoryFields, TaskClassificationForm, useCourseInference } from '@/components/tasks/TaskCategoryFields'
 import { DurationCalendar } from '@/components/planner/DurationCalendar'
 import { PlanningEntryForm, type PlanningEntryValues } from '@/components/planner/PlanningEntryForm'
 import { Modal } from '@/components/ui/Modal'
@@ -104,6 +104,8 @@ const TaskRow: React.FC<{
   const [category, setCategory] = useState(() => categoryFromPattern(task.recurrence_pattern))
   const [mainCategory, setMainCategory] = useState(taskCategory(task, classes))
   const [classId, setClassId] = useState(taskClass(task, classes)?.id ?? null)
+  const [pickedCategory, setPickedCategory] = useState(false)
+  useCourseInference(title, mainCategory, pickedCategory, setMainCategory, setClassId)
   const color = taskColor(task, classes)
   const done = task.status === 'done'
 
@@ -137,7 +139,7 @@ const TaskRow: React.FC<{
           className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 border-b border-violet-300 dark:border-violet-700 pb-0.5 min-w-0" />
         <button onClick={() => setEditing(false)} className="text-slate-300 hover:text-slate-500 flex-shrink-0"><X size={13} /></button>
       </div>
-      <TaskCategoryFields category={mainCategory} classId={classId} onChange={(cat,id) => {setMainCategory(cat);setClassId(id)}} />
+      <TaskCategoryFields category={mainCategory} classId={classId} onChange={(cat,id) => {setPickedCategory(true);setMainCategory(cat);setClassId(id)}} />
       <div className="pl-7">
         <input value={editNotes} onChange={e => setEditNotes(e.target.value)}
           placeholder="Notes (optional)…"
@@ -206,11 +208,13 @@ const QuickAddRow: React.FC<{
 }> = ({ onAdd, onClose, getAutoTitle }) => {
   const [mainCategory, setMainCategory] = useState<import('@/types').TaskCategory>('other')
   const [classId, setClassId] = useState<string | null>(null)
+  const [pickedCategory, setPickedCategory] = useState(false)
   const [title, setTitle]       = useState('')
   const [from, setFrom]         = useState('')
   const [to, setTo]             = useState('')
   const [category, setCategory] = useState('')
   const [notes, setNotes]       = useState('')
+  useCourseInference(title, mainCategory, pickedCategory, setMainCategory, setClassId)
 
   const handleCategoryChange = (cat: string) => {
     setCategory(cat)
@@ -237,7 +241,7 @@ const QuickAddRow: React.FC<{
           className="flex-1 text-sm bg-transparent outline-none text-slate-800 dark:text-slate-200 placeholder:text-slate-300 dark:placeholder:text-slate-600 min-w-0" />
         <button type="button" onClick={onClose} className="text-slate-300 hover:text-slate-500 flex-shrink-0"><X size={14} /></button>
       </div>
-      <TaskCategoryFields category={mainCategory} classId={classId} onChange={(cat,id) => {setMainCategory(cat);setClassId(id)}} />
+      <TaskCategoryFields category={mainCategory} classId={classId} onChange={(cat,id) => {setPickedCategory(true);setMainCategory(cat);setClassId(id)}} />
       <div className="pl-7">
         <input value={notes} onChange={e => setNotes(e.target.value)}
           placeholder="Notes (optional)…"
