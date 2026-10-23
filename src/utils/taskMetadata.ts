@@ -93,6 +93,10 @@ export const taskCategory = (task: Task, classes: AcademicClass[] = DEFAULT_CLAS
 export const taskColor = (task: Task, classes: AcademicClass[]) =>
   (taskCategory(task, classes) === 'academic' && taskClass(task, classes)?.color) ||
   CATEGORIES.find(c => c.value === taskCategory(task, classes))!.color
+// The filter bar offers two groups: Academic, and Personal for everything else.
+export type TaskGroup = 'all' | 'academic' | 'personal'
+export const matchesTaskGroup = (task: Task, group: TaskGroup, classes: AcademicClass[]) =>
+  group === 'all' || (taskCategory(task, classes) === 'academic') === (group === 'academic')
 export const matchesTaskFilters = (task: Task, category: string, classId: string, classes: AcademicClass[]) =>
   (category === 'all' || taskCategory(task, classes) === category) &&
   (classId === 'all' || taskClass(task, classes)?.id === classId)

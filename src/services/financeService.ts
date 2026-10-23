@@ -34,7 +34,7 @@ export interface RecurringTransaction {
 
 // Separate per-event expense tracking that doesn't affect main totals
 export type BucketCategory =
-  | 'food' | 'transport' | 'souvenirs' | 'supermarket' | 'attractions' | 'essentials' | 'other'
+  | 'food' | 'transport' | 'lodging' | 'souvenirs' | 'supermarket' | 'attractions' | 'essentials' | 'other'
 
 export interface BucketItem {
   id: string
@@ -260,6 +260,7 @@ export function applyRecurring(data: FinanceData, today: string): { data: Financ
 export const BUCKET_CATEGORIES: { key: BucketCategory; label: string; emoji: string }[] = [
   { key: 'food',        label: 'Food',                  emoji: '🍽️' },
   { key: 'transport',   label: 'Transportation',        emoji: '🚇' },
+  { key: 'lodging',     label: 'Hotels / Hostels',      emoji: '🏨' },
   { key: 'souvenirs',   label: 'Souvenirs & Gifts',     emoji: '🎁' },
   { key: 'supermarket', label: 'Supermarket',           emoji: '🛒' },
   { key: 'attractions', label: 'Attractions & Activities', emoji: '🎟️' },
@@ -298,6 +299,11 @@ const BUCKET_KEYWORDS: Record<Exclude<BucketCategory, 'other'>, string[]> = {
     'fares', 'pass', 'metro pass', 'metrocard', 'gas', 'gasoline', 'petrol', 'parking',
     'toll', 'tolls', 'bike', 'scooter', 'ferry', 'shuttle', 'ryanair', 'iberia', 'vueling',
     'blablacar', 'abono', 'billete', 'bolt ride', 'car rental', 'rental car',
+  ],
+  lodging: [
+    'hotel', 'hotels', 'hostel', 'hostels', 'hostal', 'albergue', 'airbnb', 'booking com',
+    'hostelworld', 'motel', 'lodging', 'accommodation', 'guesthouse', 'guest house',
+    'pension', 'pensión', 'resort', 'vrbo',
   ],
   souvenirs: [
     ...GIFT_NAMES,

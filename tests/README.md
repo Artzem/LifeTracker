@@ -5,6 +5,7 @@ npm ci
 npm run build
 node tests/planner-regression.mjs
 node tests/finance-regression.mjs
+node tests/habits-regression.mjs
 node tests/qa-server.mjs
 ```
 
@@ -23,3 +24,5 @@ For the merge path, open the app in two browser profiles, add a different trip e
 Classes come from the saved list in `user_kv.academic_classes`, not from the tasks. Course codes written in a task title (MADR3012, CSCI 4511W, MADR-3801W) are discovered and offered as classes: they appear in every picker, filter and tag immediately, and Settings → Academic classes has one button that saves them and writes the class onto the tasks that only named it in their title. Removing a class archives it, and an archived class is never rediscovered. Check that filtering by a discovered class shows exactly its tasks in both Week and Month view, that a new planned task titled "(SPAN1001) reading" defaults to Academic with that class selected, and that picking a category by hand still overrides the guess.
 
 Weekly schedule supports Week and Month views, including timed tasks. Test older class titles without classification metadata (and course titles omitting the W suffix), Academic/class filters, distinct class colors, month navigation, and cross-month task spans. The fixture includes MADR 3012 and SPAN 1001 schedule entries.
+
+Habits & Streaks live in `user_kv.daily_habits` (one document: categories, checklist items, notes, timezone and a per-category day log). Each day's `done` flag is fixed when the day is checked, so editing a checklist only re-evaluates today. A streak counts back from today if today is done, otherwise from yesterday, so an unfinished today never breaks it. The page writes to `habits_<userId>` in localStorage first; a failed sync stays pending and is resent on focus, reconnect or the next load. In the QA browser, check two categories and confirm each streak moves independently, reload to see checkmarks and notes persist, and change the timezone to one where the date differs to see a fresh checklist.

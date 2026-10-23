@@ -5,7 +5,7 @@ import { DurationCalendar } from '@/components/planner/DurationCalendar'
 import { PlanningEntryForm, type PlanningEntryValues } from '@/components/planner/PlanningEntryForm'
 import { Modal } from '@/components/ui/Modal'
 import { isPlanningEntry, matchesPlanningPeriod } from '@/utils/monthlyPlanner'
-import { taskCategory, taskColor, taskClass, matchesTaskFilters } from '@/utils/taskMetadata'
+import { taskCategory, taskColor, taskClass, matchesTaskGroup, type TaskGroup } from '@/utils/taskMetadata'
 import { useClasses } from '@/context/ClassesContext'
 import React, { useState, useMemo, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -324,11 +324,10 @@ export const WeeklyPlanner: React.FC = () => {
   } = useTasks()
 
   const [classificationEditor, setClassificationEditor] = useState<Task | null>(null)
-  const [categoryFilter, setCategoryFilter] = useState('all')
-  const [classFilter, setClassFilter] = useState('all')
+  const [group, setGroup] = useState<TaskGroup>('all')
   const [planEditor, setPlanEditor] = useState<{task:Task | null} | null>(null)
   const [actionError, setActionError] = useState('')
-  const matchesCategory = (t: Task) => matchesTaskFilters(t, categoryFilter, classFilter, classes)
+  const matchesCategory = (t: Task) => matchesTaskGroup(t, group, classes)
   const [selectedDate, setSelectedDate] = useState(new Date())
   const weekStart = useMemo(() => startOfWeek(selectedDate, { weekStartsOn: 1 }), [selectedDate])
   const [adding, setAdding]             = useState(false)
@@ -368,7 +367,7 @@ export const WeeklyPlanner: React.FC = () => {
         if (bHasTime) return 1
         return a.position - b.position
       }),
-    [tasks, selectedDate, categoryFilter, classFilter, classes]
+    [tasks, selectedDate, group, classes]
   )
 
 
@@ -453,7 +452,7 @@ export const WeeklyPlanner: React.FC = () => {
             <button aria-label={`Next ${calendarView}`} onClick={() => navigateCalendar(1)} className="p-1.5 text-slate-400"><ChevronRight size={16} /></button>
           </div>
         </div>
-        <TaskFilters category={categoryFilter} classId={classFilter} onChange={(cat,id) => {setCategoryFilter(cat);setClassFilter(id)}} />
+        <TaskFilters group={group} onChange={setGroup} />
         <div className="overflow-x-auto"><div className="min-w-[560px]"><div className="grid grid-cols-7 text-center text-xs text-slate-400">{days.map(day => <span key={format(day,'yyyy-MM-dd')}>{format(day,'EEE')}</span>)}</div><DurationCalendar days={calendarDays} month={selectedDate} selectedDate={dateKey} entries={calendarEntries} onDay={key => setSelectedDate(parseISO(key))} onAdd={key => {setSelectedDate(parseISO(key));setPlanEditor({task:null})}} onEdit={task => { setSelectedDate(parseISO(task.due_date ?? dateKey)); if (isPlanningEntry(task)) setPlanEditor({task}); else setClassificationEditor(task) }} /></div></div>
         <div className="space-y-2">{tasks.filter(t => isPlanningEntry(t) && matchesCategory(t) && matchesPlanningPeriod(t,'day',dateKey)).map(task => <button key={task.id} onClick={() => setPlanEditor({task})} className="flex w-full items-center justify-between rounded-lg bg-slate-50 dark:bg-slate-800/50 p-2 text-left text-sm text-slate-700 dark:text-slate-200"><span className={task.status === 'done' ? 'line-through opacity-50' : ''}>{task.title}</span><TaskCategoryBadge task={task} /></button>)}</div>
       </section>

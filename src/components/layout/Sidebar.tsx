@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Calendar, Settings, LogOut,
+  Calendar, Flame, Settings, LogOut,
   ChevronLeft, ChevronRight, ChevronDown, Zap,
   LayoutDashboard, DollarSign, PiggyBank,
 } from '@/components/ui/Icons'
@@ -15,6 +15,7 @@ import { getInitials } from '@/utils/helpers'
 const LIFE_NAV = [
   { path: '/weekly',    label: 'Weekly',    icon: Calendar },
   { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { path: '/habits',    label: 'Habits & Streaks', icon: Flame },
 ]
 
 const FINANCE_NAV = [

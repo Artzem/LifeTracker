@@ -121,9 +121,9 @@ try {
   }
   assert.ok(CATEGORIES.some(c => c.value === 'other'), 'Other is a real category, so it stays in both lists')
   const filtersSource = await readFile('src/components/tasks/TaskFilters.tsx', 'utf8')
-  assert.ok(filtersSource.includes('CATEGORIES.map'), 'the category filter must render the shared list, never a subset')
-  assert.ok(filtersSource.includes('useClasses()') && filtersSource.includes('classes.map'),
-    'the class filter must render every class the user has')
+  // The filter is two groups only: Academic (every class together) and Personal.
+  assert.ok(filtersSource.includes("['academic', 'personal']"), 'the filter offers Academic and Personal')
+  assert.ok(!filtersSource.includes('classes.map'), 'there is no per-class filter column')
 
   console.log('Planner regression checks passed: metadata compatibility, inclusive ranges, legacy plans, continuation, collision-free bars, historical colors, unique task counts, class discovery from titles, and week/month filtering.')
 } finally { await rm(temp, { recursive: true, force: true }) }
