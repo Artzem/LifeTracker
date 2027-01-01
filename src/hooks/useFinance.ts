@@ -28,6 +28,9 @@ const EMPTY: FinanceData = {
 function normalizeFinance(value: FinanceData | null): FinanceData {
   return { ...EMPTY, ...value,
     buckets: value?.buckets ?? [],
+    // A removed subscription never comes back, whichever path the document arrived by.
+    recurring: (value?.recurring ?? []).filter(r => !(value?.deletedRecurring ?? []).includes(r.id)),
+    deletedRecurring: value?.deletedRecurring ?? [],
     incomeCategories: value?.incomeCategories ?? DEFAULT_INCOME_CATEGORIES,
     expenseCategories: value?.expenseCategories ?? DEFAULT_EXPENSE_CATEGORIES,
   }

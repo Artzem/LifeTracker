@@ -380,13 +380,82 @@ const EMOJI_OPTIONS = [
   '🎭','🏆','🤝','🎓','🏄','🎯','🛒','🏕️','🎊','💸',
 ]
 
+// Monthly subscriptions: adding one charges it today (even mid-month) and
+// then automatically on the 1st of every following month.
+const SubscriptionsManager: React.FC<{
+  recurring: RecurringTransaction[]
+  expenseCategories: FinanceCategory[]
+  incomeCategories: FinanceCategory[]
+  onAdd: (r: Omit<RecurringTransaction, 'id' | 'appliedMonths'>, tx: Omit<Transaction, 'id'>) => void
+  onRemove: (id: string) => void
+}> = ({ recurring, expenseCategories, incomeCategories, onAdd, onRemove }) => {
+  const defaultCategory = expenseCategories.find(c => c.value === 'Subscriptions')?.value ?? expenseCategories[0]?.value ?? 'Subscriptions'
+  const [name, setName]         = useState('')
+  const [amount, setAmount]     = useState('')
+  const [picked, setCategory]   = useState(defaultCategory)
+  // Fall back if the picked category was deleted on this same screen.
+  const category  = expenseCategories.some(c => c.value === picked) ? picked : defaultCategory
+  const thisMonth = format(new Date(), 'yyyy-MM')
+  const subscriptions = recurring.filter(r => r.type === 'expense')
+  const nextFirst = format(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1), 'MMM d')
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const num = Math.round(parseFloat(amount) * 100) / 100
+    if (!name.trim() || !Number.isFinite(num) || num <= 0) return
+    const r = { type: 'expense' as const, amount: num, category, note: name.trim() }
+    onAdd(r, { ...r, date: format(new Date(), 'yyyy-MM-dd') })
+    setName(''); setAmount('')
+  }
+
+  return (
+    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 space-y-4">
+      <div>
+        <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Subscriptions</p>
+        <p className="text-[11px] text-slate-400 mt-1">Charged today when added, then automatically on the 1st of each month.</p>
+      </div>
+      {subscriptions.length === 0
+        ? <p className="text-sm text-slate-400">No subscriptions yet.</p>
+        : <div className="divide-y divide-slate-100 dark:divide-slate-800">{subscriptions.map(r => (
+            <div key={r.id} className="flex items-center gap-3 py-2.5">
+              <span className="text-lg">{categoryEmoji(r.type, r.category, incomeCategories, expenseCategories)}</span>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">{r.note || r.category}</p>
+                <p className="text-[10px] text-slate-400">{r.category} · {r.appliedMonths.includes(thisMonth) ? `charged this month · next ${nextFirst}` : 'charges on next load'}</p>
+              </div>
+              <span className={cn('text-sm font-bold tabular-nums', r.type === 'income' ? 'text-emerald-500' : 'text-rose-500')}>{r.type === 'income' ? '+' : '−'}{fmt(r.amount)}/mo</span>
+              <button aria-label={`Remove ${r.note || r.category}`} onClick={() => onRemove(r.id)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30">
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))}</div>}
+      <form onSubmit={submit} className="flex flex-col sm:flex-row gap-2">
+        <input type="text" placeholder="Name (e.g. Spotify)" value={name} onChange={e => setName(e.target.value)}
+          className="flex-1 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400 placeholder:text-slate-300 dark:placeholder:text-slate-600" />
+        <div className="relative sm:w-28">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-semibold">$</span>
+          <input type="number" min="0" step="0.01" placeholder="0.00" value={amount} onChange={e => setAmount(e.target.value)}
+            className="w-full pl-7 pr-2 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm outline-none border border-slate-200 dark:border-slate-700 focus:border-violet-400" />
+        </div>
+        <select value={category} onChange={e => setCategory(e.target.value)} aria-label="Category"
+          className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-sm outline-none border border-slate-200 dark:border-slate-700">
+          {expenseCategories.map(c => <option key={c.value} value={c.value}>{c.emoji} {c.value}</option>)}
+        </select>
+        <button type="submit" className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold transition-colors">Add</button>
+      </form>
+    </div>
+  )
+}
+
 const ManageCategories: React.FC<{
   incomeCategories: FinanceCategory[]
   expenseCategories: FinanceCategory[]
   onAdd: (type: TransactionType, cat: FinanceCategory) => void
   onRemove: (type: TransactionType, value: string) => void
   onClose: () => void
-}> = ({ incomeCategories, expenseCategories, onAdd, onRemove, onClose }) => {
+  subscriptions?: React.ReactNode
+}> = ({ incomeCategories, expenseCategories, onAdd, onRemove, onClose, subscriptions }) => {
   const [tab, setTab]       = useState<TransactionType>('income')
   const [newName, setNewName] = useState('')
   const [newEmoji, setNewEmoji] = useState('💼')
@@ -413,6 +482,8 @@ const ManageCategories: React.FC<{
         </button>
 
         <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100">Manage Categories</h1>
+
+        {subscriptions}
 
         <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1 w-fit">
           {(['income', 'expense'] as const).map(t => (
@@ -584,6 +655,8 @@ const FinanceOverviewYear: React.FC = () => {
           onAdd={addCategory}
           onRemove={removeCategory}
           onClose={() => setManagingCategories(false)}
+          subscriptions={!isPastYear && <SubscriptionsManager recurring={recurring} incomeCategories={incomeCategories} expenseCategories={expenseCategories}
+            onAdd={addRecurringAndTransaction} onRemove={deleteRecurring} />}
         />
       )}
     </AnimatePresence>
@@ -730,8 +803,8 @@ const FinanceOverviewYear: React.FC = () => {
                     ? <span className="text-[10px] text-emerald-500 font-semibold bg-emerald-50 dark:bg-emerald-900/20 px-1.5 py-0.5 rounded-full">✓ Applied</span>
                     : <span className="text-[10px] text-amber-500 font-semibold bg-amber-50 dark:bg-amber-900/20 px-1.5 py-0.5 rounded-full">Pending</span>
                   }
-                  <button onClick={() => deleteRecurring(r.id)}
-                    className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-slate-300 hover:text-rose-400">
+                  <button aria-label={`Remove ${r.note || r.category}`} onClick={() => deleteRecurring(r.id)}
+                    className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity p-1 text-slate-300 hover:text-rose-400">
                     <Trash2 size={13} />
                   </button>
                 </div>

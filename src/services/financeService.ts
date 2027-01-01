@@ -68,6 +68,9 @@ export interface FinanceData {
   // Bank balance for years after the original one, keyed by year ('2027').
   // The legacy pair above keeps seeding the year it was first set in.
   yearBalances?: Record<string, number>
+  // Ids of removed recurring items. Kept so a sync merge can't bring one back
+  // just because another device bumped its appliedMonths in the meantime.
+  deletedRecurring?: string[]
   monthlyIncome: number
   budgets: Record<string, number>  // category → monthly limit
 }
@@ -157,6 +160,7 @@ export function loadFinanceData(userId: string): FinanceData {
       monthlyIncome:       p.monthlyIncome       ?? 0,
       budgets:             p.budgets             ?? {},
       yearBalances:        p.yearBalances        ?? {},
+      deletedRecurring:    p.deletedRecurring    ?? [],
     }
   } catch {
     return { ...EMPTY }
@@ -223,7 +227,11 @@ export function addRecurringAndApply(
 }
 
 export function deleteRecurring(data: FinanceData, id: string): FinanceData {
-  return { ...data, recurring: data.recurring.filter(r => r.id !== id) }
+  return {
+    ...data,
+    recurring: data.recurring.filter(r => r.id !== id),
+    deletedRecurring: [...new Set([...(data.deletedRecurring ?? []), id])],
+  }
 }
 
 export function editRecurring(data: FinanceData, id: string, patch: Partial<Omit<RecurringTransaction, 'id' | 'appliedMonths'>>): FinanceData {
@@ -238,8 +246,9 @@ export function applyRecurring(data: FinanceData, today: string): { data: Financ
   let next = data
   let changed = false
 
+  const removed = new Set(data.deletedRecurring ?? [])
   for (const r of data.recurring) {
-    if (!r.appliedMonths.includes(currentMonth)) {
+    if (!removed.has(r.id) && !r.appliedMonths.includes(currentMonth)) {
       next = addTransaction(next, {
         type: r.type, amount: r.amount, category: r.category,
         date: firstOfMonth, note: r.note || '',

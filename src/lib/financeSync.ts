@@ -118,6 +118,8 @@ function mergeRecord(
 }
 
 export function mergeFinance(base: FinanceData | null, mine: FinanceData, theirs: FinanceData): FinanceData {
+  const deletedRecurring = [...new Set([...(mine.deletedRecurring ?? []), ...(theirs.deletedRecurring ?? [])])]
+  const removed = new Set(deletedRecurring)
   return {
     ...theirs, ...mine,
     transactions: mergeList(base?.transactions, mine.transactions ?? [], theirs.transactions ?? [], t => t.id),
@@ -127,7 +129,8 @@ export function mergeFinance(base: FinanceData | null, mine: FinanceData, theirs
     recurring: mergeList(base?.recurring, mine.recurring ?? [], theirs.recurring ?? [], r => r.id, (b, m, t) => ({
       ...pick(b, m, t),
       appliedMonths: [...new Set([...(m.appliedMonths ?? []), ...(t.appliedMonths ?? [])])].sort(),
-    })),
+    })).filter(r => !removed.has(r.id)),
+    deletedRecurring,
     buckets: mergeList(base?.buckets, mine.buckets ?? [], theirs.buckets ?? [], b => b.id, (b, m, t) => ({
       ...pick(b, m, t),
       items: mergeList(b?.items, m.items ?? [], t.items ?? [], i => i.id),
