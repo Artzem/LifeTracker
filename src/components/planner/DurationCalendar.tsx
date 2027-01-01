@@ -22,12 +22,12 @@ export function DurationCalendar({ days, month, selectedDate, entries, onDay, on
       </div>)}</div>
       <div className="relative grid grid-cols-7 gap-y-1 pt-11 pb-2 pointer-events-none" style={{ gridTemplateRows: `repeat(${Math.max(1, lanes)}, 25px)` }}>{segments.map(s => {
         const note = planningDetails(s.task)?.kind === 'note'
-        const done = !note && s.task.status === 'done'
+        const done = s.task.status === 'done'
         const overdue = !note && !done && planningRange(s.task)!.end < today
         const color = note ? '#f59e0b' : taskColor(s.task, classes)
         const range = planningRange(s.task)!
         return <button key={s.task.id} onClick={() => onEdit(s.task)} title={`${s.task.title} · ${range.start} – ${range.end}${overdue ? ' · Overdue' : done ? ' · Done' : ''}`} aria-label={`${s.task.title}, ${range.start} to ${range.end}${overdue ? ', overdue' : done ? ', completed' : ''}`} className={cn('pointer-events-auto mx-0.5 px-2 flex items-center text-left text-[10px] font-semibold border overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400', !s.continuesBefore && 'rounded-l-md', !s.continuesAfter && 'rounded-r-md', done && 'opacity-50 line-through', overdue && 'ring-1 ring-rose-500')} style={{ gridColumn: `${s.start + 1} / ${s.end + 2}`, gridRow: s.lane + 1, color, backgroundColor: `${color}28`, borderColor: `${color}70` }}>
-          <span className="truncate">{s.continuesBefore ? '‹ ' : ''}{done ? '✓ ' : overdue ? '! ' : ''}{s.task.title}{s.continuesAfter ? ' ›' : ''}</span>
+          <span className="truncate">{s.continuesBefore ? '‹ ' : ''}{done && !note ? '✓ ' : overdue ? '! ' : ''}{s.task.title}{s.continuesAfter ? ' ›' : ''}</span>
         </button>
       })}</div>
     </div>

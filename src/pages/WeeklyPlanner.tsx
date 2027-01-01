@@ -11,7 +11,7 @@ import React, { useState, useMemo, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-pangea/dnd'
 import {
-  format, addDays, subDays, startOfWeek, isToday,
+  format, addDays, startOfWeek,
   parseISO, isValid, isSameDay, startOfMonth, endOfMonth, endOfWeek, eachDayOfInterval, addMonths, subMonths,
 } from 'date-fns'
 import { useTasks } from '@/hooks/useTasks'
@@ -430,8 +430,13 @@ export const WeeklyPlanner: React.FC = () => {
     setShifting(false)
   }
 
-  const doneTasks  = dayTasks.filter(t => t.status === 'done').length
-  const totalTasks = dayTasks.length
+  // Planned entries for the selected day, unfinished first.
+  const plannedToday = tasks
+    .filter(t => isPlanningEntry(t) && matchesCategory(t) && matchesPlanningPeriod(t, 'day', dateKey))
+    .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || a.position - b.position)
+  const allDay = [...dayTasks, ...plannedToday.filter(t => !dayTasks.some(d => d.id === t.id))]
+  const doneTasks  = allDay.filter(t => t.status === 'done').length
+  const totalTasks = allDay.length
   const hasTimed   = dayTasks.some(t => parseTime(t.description).rawFrom !== '')
 
   return (
@@ -454,56 +459,25 @@ export const WeeklyPlanner: React.FC = () => {
         </div>
         <TaskFilters group={group} onChange={setGroup} />
         <div className="overflow-x-auto"><div className="min-w-[560px]"><div className="grid grid-cols-7 text-center text-xs text-slate-400">{days.map(day => <span key={format(day,'yyyy-MM-dd')}>{format(day,'EEE')}</span>)}</div><DurationCalendar days={calendarDays} month={selectedDate} selectedDate={dateKey} entries={calendarEntries} onDay={key => setSelectedDate(parseISO(key))} onAdd={key => {setSelectedDate(parseISO(key));setPlanEditor({task:null})}} onEdit={task => { setSelectedDate(parseISO(task.due_date ?? dateKey)); if (isPlanningEntry(task)) setPlanEditor({task}); else setClassificationEditor(task) }} /></div></div>
-        <div className="space-y-2">{tasks.filter(t => isPlanningEntry(t) && matchesCategory(t) && matchesPlanningPeriod(t,'day',dateKey)).map(task => <button key={task.id} onClick={() => setPlanEditor({task})} className="flex w-full items-center justify-between rounded-lg bg-slate-50 dark:bg-slate-800/50 p-2 text-left text-sm text-slate-700 dark:text-slate-200"><span className={task.status === 'done' ? 'line-through opacity-50' : ''}>{task.title}</span><TaskCategoryBadge task={task} /></button>)}</div>
+        <div className="divide-y divide-slate-100 dark:divide-slate-800">{plannedToday.map(task => {
+          const done = task.status === 'done'
+          return <div key={task.id} className="group flex items-center gap-3 py-2">
+            <button role="checkbox" aria-checked={done} aria-label={task.title} onClick={() => { setActionError(''); toggleTask(task.id).catch(() => setActionError('Could not update task. Please try again.')) }}
+              className={cn('w-5 h-5 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-colors', done ? 'bg-emerald-500 border-emerald-500' : 'border-slate-300 dark:border-slate-600 hover:border-emerald-400')}>
+              {done && <Check size={11} className="text-white" />}
+            </button>
+            <button onClick={() => setPlanEditor({task})} className={cn('flex-1 min-w-0 truncate text-left text-sm', done ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-200')}>{task.title}</button>
+            {taskCategory(task, classes) === 'academic' && <TaskCategoryBadge task={task} />}
+            <button aria-label={`Delete ${task.title}`} onClick={() => { setActionError(''); deleteTask(task.id).catch(() => setActionError('Could not delete task. Please try again.')) }} className="p-1 text-slate-300 sm:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 hover:text-rose-400"><X size={12} /></button>
+          </div>
+        })}</div>
       </section>
       <Modal open={!!planEditor} onClose={() => setPlanEditor(null)} title={planEditor?.task ? 'Edit task' : 'New task'}>{planEditor && <PlanningEntryForm entry={planEditor.task} selectedDate={dateKey} initialKind="task" onClose={() => setPlanEditor(null)} onSave={async (values:PlanningEntryValues) => {if(!user)throw new Error('Please sign in');if(planEditor.task)await updateTask(planEditor.task.id,values);else await createTask({...values,user_id:user.id,is_recurring:false,position:tasks.length})}} />}</Modal>
       <Modal open={!!classificationEditor} onClose={() => setClassificationEditor(null)} title="Edit task category">{classificationEditor && <TaskClassificationForm task={classificationEditor} onClose={() => setClassificationEditor(null)} onSave={async patch => {await updateTask(classificationEditor.id,patch)}} />}</Modal>
-      {/* ── Week strip ── */}
-      <div className="flex-shrink-0 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 sm:px-6 pt-3 sm:pt-4 pb-0">
-        <div className="flex items-center justify-between mb-3">
-          <div>
-            <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-              {format(selectedDate, 'EEEE, MMMM d')}
-            </h1>
-            <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">
-              {`${doneTasks}/${totalTasks} tasks`}
-            </p>
-          </div>
-          <div className="flex items-center gap-1">
-            <button onClick={() => { const p = subDays(weekStart, 7); setSelectedDate(p) }}
-              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
-              <ChevronLeft size={16} />
-            </button>
-            {!isToday(selectedDate) && (
-              <button onClick={() => { setSelectedDate(new Date()) }}
-                className="text-xs px-2.5 py-1 rounded-lg text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/30 font-medium transition-colors">
-                Today
-              </button>
-            )}
-            <button onClick={() => { const n = addDays(weekStart, 7); setSelectedDate(n) }}
-              className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition-colors">
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
-
-        <div className="flex gap-1">
-          {days.map(day => {
-            const active   = isSameDay(day, selectedDate)
-            const todayDay = isToday(day)
-            return (
-              <button key={day.toISOString()} onClick={() => setSelectedDate(day)}
-                className={cn(
-                  'flex-1 flex flex-col items-center py-2 rounded-t-xl text-center transition-colors border-b-2',
-                  active ? 'bg-violet-50 dark:bg-violet-950/30 border-violet-500 text-violet-700 dark:text-violet-300'
-                         : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-500 dark:text-slate-400'
-                )}>
-                <span className="text-[10px] font-semibold tracking-wider uppercase">{format(day, 'EEE')}</span>
-                <span className={cn('text-sm font-bold mt-0.5', todayDay && !active && 'text-violet-500')}>{format(day, 'd')}</span>
-              </button>
-            )
-          })}
-        </div>
+      {/* ── Selected day header ── */}
+      <div className="flex-shrink-0 border-b border-slate-100 dark:border-slate-800 px-4 sm:px-6 pt-2 pb-3">
+        <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">{format(selectedDate, 'EEEE, MMMM d')}</h2>
+        <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">{`${doneTasks}/${totalTasks} done`}</p>
       </div>
 
       {/* ── Day content ── */}
