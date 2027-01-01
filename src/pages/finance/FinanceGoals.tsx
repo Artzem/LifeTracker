@@ -402,7 +402,7 @@ const BucketCard: React.FC<{
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export const FinanceGoals: React.FC = () => {
-  const { buckets, addBucket, deleteBucket, addBucketItem, deleteBucketItem, markBucketItemAdded, setBucketItemCategory } = useFinance()
+  const { buckets, addBucket, deleteBucket, addBucketItem, deleteBucketItem, markBucketItemAdded, setBucketItemCategory, viewYear, isPastYear } = useFinance()
   const [addingBucket, setAddingBucket] = useState(false)
   const totalSpent = buckets.reduce(
     (total, bucket) => total + bucket.items.reduce((subtotal, item) => subtotal + item.amount, 0),
@@ -429,14 +429,14 @@ export const FinanceGoals: React.FC = () => {
             <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Trips & Events</h1>
             <p className="text-sm text-slate-400 mt-0.5">Track expenses per event — won't affect your main balance</p>
           </div>
-          <button onClick={() => setAddingBucket(v => !v)}
+          {!isPastYear && <button onClick={() => setAddingBucket(v => !v)}
             className="flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white transition-colors">
             <Plus size={15} /> New Trip
-          </button>
+          </button>}
         </div>
 
         <div className="rounded-2xl border border-cyan-200 dark:border-cyan-900/50 bg-cyan-50 dark:bg-cyan-950/20 p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total spent across all trips & events</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total spent on trips & events in {viewYear}</p>
           <p className="mt-1 text-3xl font-bold tabular-nums text-cyan-600 dark:text-cyan-400">{fmtDecimal(totalSpent)}</p>
         </div>
 
@@ -452,7 +452,7 @@ export const FinanceGoals: React.FC = () => {
         {buckets.length === 0 && !addingBucket && (
           <div className="text-center py-12 text-slate-300 dark:text-slate-600">
             <p className="text-4xl mb-3">✈️</p>
-            <p className="text-sm font-medium">No trips yet — create one to track expenses.</p>
+            <p className="text-sm font-medium">{isPastYear ? `No trips in ${viewYear}.` : `No trips yet for ${viewYear} — create one to track expenses.`}</p>
           </div>
         )}
 

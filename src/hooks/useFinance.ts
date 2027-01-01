@@ -40,6 +40,33 @@ const message = (e: unknown, fallback: string) =>
 // base: the last document this browser and the server agreed on.
 interface FinanceSession { userId: string | undefined; remote: FinanceSnapshot | null; synced: FinanceData | null }
 
+// Missing or malformed dates count as last year, so old undated records land in
+// history instead of the fresh year; future dates count as this year.
+export function yearOf(date: string | null | undefined, thisYear: number): number {
+  const y = Number((date ?? '').slice(0, 4))
+  if (!Number.isInteger(y) || y < 1900) return thisYear - 1
+  return Math.min(y, thisYear)
+}
+
+function balanceForYear(data: FinanceData, year: number, thisYear: number): { amount: number; date: string } | null {
+  const own = data.yearBalances?.[String(year)]
+  if (own !== undefined) return { amount: own, date: `${year}-01-01` }
+  // The legacy pair belongs to its own year; an undated one counts as last year, like other undated records.
+  if ((data.startingBalanceDate || data.startingBalance) && yearOf(data.startingBalanceDate, thisYear) === year) {
+    return { amount: data.startingBalance, date: data.startingBalanceDate ?? `${year}-01-01` }
+  }
+  return null
+}
+
+function pastYears(data: FinanceData, thisYear: number): number[] {
+  const years = new Set<number>()
+  for (const t of data.transactions) years.add(yearOf(t.date, thisYear))
+  for (const b of data.buckets ?? []) years.add(yearOf(b.createdAt, thisYear))
+  if (data.startingBalanceDate) years.add(yearOf(data.startingBalanceDate, thisYear))
+  years.delete(thisYear)
+  return [...years].sort((a, b) => b - a)
+}
+
 function useFinanceState() {
   const { user } = useAuth()
 
@@ -49,6 +76,15 @@ function useFinanceState() {
   )
 
   const [loading, setLoading] = useState(true)
+  // Finance shows one calendar year at a time. Nothing is deleted at New Year:
+  // older years are only filtered out and stay reachable from Settings.
+  // Kept in memory so reopening the app always lands on the current year.
+  // null means "the current year", so a tab left open over New Year rolls forward.
+  const thisYear = new Date().getFullYear()
+  const [selectedYear, setSelectedYear] = useState<number | null>(null)
+  const viewYear = selectedYear ?? thisYear
+  const setViewYear = (year: number) => setSelectedYear(year === thisYear ? null : year)
+  const yearBalance = balanceForYear(data, viewYear, thisYear)
   const [error, setError] = useState<string | null>(null)
   const current = useRef(data)
   const writeQueue = useRef<Promise<void>>(Promise.resolve())
@@ -208,14 +244,22 @@ function useFinanceState() {
     useServerCopy: () => load(true),
     downloadBackup: () => { if (userId) downloadFinanceBackup(userId) },
     data,
-    transactions: data.transactions,
+    thisYear,
+    viewYear,
+    setViewYear,
+    isPastYear: viewYear !== thisYear,
+    pastYears: pastYears(data, thisYear),
+    allTransactions: data.transactions,
+    transactions: data.transactions.filter(t => yearOf(t.date, thisYear) === viewYear),
     goals: data.goals,
     recurring: data.recurring,
-    buckets: data.buckets ?? [],
+    // A whole trip belongs to the year it was created in.
+    buckets: (data.buckets ?? []).filter(b => yearOf(b.createdAt, thisYear) === viewYear),
     incomeCategories: data.incomeCategories ?? DEFAULT_INCOME_CATEGORIES,
     expenseCategories: data.expenseCategories ?? DEFAULT_EXPENSE_CATEGORIES,
-    startingBalance: data.startingBalance,
-    startingBalanceDate: data.startingBalanceDate,
+    // A bank balance only seeds the year it was set for; every other year starts from $0.
+    startingBalance: yearBalance?.amount ?? 0,
+    startingBalanceDate: yearBalance?.date ?? null,
     monthlyIncome: data.monthlyIncome,
     budgets: data.budgets,
 

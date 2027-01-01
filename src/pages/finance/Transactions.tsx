@@ -208,17 +208,24 @@ const TxRow: React.FC<{
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 
+// Remount per viewed year so the month navigator restarts inside that year.
 export const Transactions: React.FC = () => {
-  const { transactions, addTransaction, deleteTransaction, editTransaction, incomeCategories, expenseCategories } = useFinance()
+  const { viewYear } = useFinance()
+  return <TransactionsYear key={viewYear} />
+}
+
+const TransactionsYear: React.FC = () => {
+  const { transactions, addTransaction, deleteTransaction, editTransaction, incomeCategories, expenseCategories, viewYear, isPastYear } = useFinance()
   const [adding, setAdding] = useState(false)
   const [filterType, setFilterType] = useState<'all' | TransactionType>('all')
   const [filterCategory, setFilterCategory] = useState<string>('all')
 
-  const [viewDate, setViewDate] = useState(new Date())
+  const [viewDate, setViewDate] = useState(() => isPastYear ? new Date(viewYear, 11, 1) : new Date())
   const currentMonth = monthKey(format(viewDate, 'yyyy-MM-dd'))
 
-  const prevMonth = () => setViewDate(d => new Date(d.getFullYear(), d.getMonth() - 1, 1))
-  const nextMonth = () => setViewDate(d => new Date(d.getFullYear(), d.getMonth() + 1, 1))
+  // Months stay inside the viewed year; other years are reached from Settings.
+  const prevMonth = () => setViewDate(d => d.getMonth() === 0 ? d : new Date(d.getFullYear(), d.getMonth() - 1, 1))
+  const nextMonth = () => setViewDate(d => d.getMonth() === 11 ? d : new Date(d.getFullYear(), d.getMonth() + 1, 1))
 
   const handleTypeFilter = (t: 'all' | TransactionType) => {
     setFilterType(t)
@@ -252,10 +259,10 @@ export const Transactions: React.FC = () => {
             {fmt(monthIncome)} in · {fmt(monthExpense)} out
           </p>
         </div>
-        <button onClick={() => setAdding(v => !v)}
+        {!isPastYear && <button onClick={() => setAdding(v => !v)}
           className="flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white transition-colors">
           <Plus size={15} /> Add
-        </button>
+        </button>}
       </div>
 
       {/* Add form */}

@@ -52,11 +52,12 @@ const Layout: React.FC = () => {
 }
 
 function FinanceStatus() {
-  const { loading, error, reload, conflict, useServerCopy, downloadBackup } = useFinance()
+  const { loading, error, reload, conflict, useServerCopy, downloadBackup, viewYear, thisYear, isPastYear, setViewYear } = useFinance()
   const { pathname } = useLocation()
   if (!pathname.startsWith('/finance')) return null
-  if (error) return <div role="alert" className="m-4 rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20 p-3 text-sm text-amber-700 dark:text-amber-400"><p>{error}</p><p className="mt-1 text-xs text-amber-600/80 dark:text-amber-500/80">You can keep adding expenses — they are saved on this device and sent again automatically.</p><div className="mt-2 flex flex-wrap gap-3"><button className="underline" onClick={() => void reload()}>Retry now</button><button className="underline" onClick={downloadBackup}>Download backup</button>{conflict && <button className="underline" onClick={() => { if (window.confirm('Use the server copy? This browser’s current copy will remain in the backup.')) void useServerCopy() }}>Use server copy</button>}</div></div>
-  return loading ? <p role="status" className="m-4 text-sm text-slate-400">Loading Finance…</p> : null
+  const history = isPastYear && <div role="status" className="m-4 mb-0 flex items-center justify-between gap-3 rounded-xl border border-violet-300 bg-violet-50 dark:border-violet-900/50 dark:bg-violet-950/20 p-3 text-sm text-violet-700 dark:text-violet-300"><span>Viewing <strong>{viewYear}</strong> history</span><button className="font-semibold underline" onClick={() => setViewYear(thisYear)}>Back to {thisYear}</button></div>
+  if (error) return <>{history}<div role="alert" className="m-4 rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20 p-3 text-sm text-amber-700 dark:text-amber-400"><p>{error}</p><p className="mt-1 text-xs text-amber-600/80 dark:text-amber-500/80">You can keep adding expenses — they are saved on this device and sent again automatically.</p><div className="mt-2 flex flex-wrap gap-3"><button className="underline" onClick={() => void reload()}>Retry now</button><button className="underline" onClick={downloadBackup}>Download backup</button>{conflict && <button className="underline" onClick={() => { if (window.confirm('Use the server copy? This browser’s current copy will remain in the backup.')) void useServerCopy() }}>Use server copy</button>}</div></div></>
+  return <>{history}{loading ? <p role="status" className="m-4 text-sm text-slate-400">Loading Finance…</p> : null}</>
 }
 // ClassesProvider reads tasks to discover classes from their titles, so it sits inside TasksProvider.
 export const AppLayout = () => <TasksProvider><ClassesProvider><FinanceProvider><Layout /></FinanceProvider></ClassesProvider></TasksProvider>

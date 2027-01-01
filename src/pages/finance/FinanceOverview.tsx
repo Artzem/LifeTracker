@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react'
-import { format } from 'date-fns'
+import { format, subMonths } from 'date-fns'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
@@ -196,7 +196,8 @@ const CategoryDetail: React.FC<{
   onDelete: (id: string) => void
   onEdit: (id: string, patch: Partial<Omit<Transaction, 'id'>>) => void
   onAdd: (tx: Omit<Transaction, 'id'>) => void
-}> = ({ category, type, incomeCategories, expenseCategories, month, transactions, onClose, onDelete, onEdit, onAdd }) => {
+  readOnly?: boolean
+}> = ({ category, type, incomeCategories, expenseCategories, month, transactions, onClose, onDelete, onEdit, onAdd, readOnly }) => {
   const items = transactions
     .filter(t => t.type === type && t.category === category && monthKey(t.date) === month)
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -271,7 +272,7 @@ const CategoryDetail: React.FC<{
         </div>
 
         {/* Add transaction button */}
-        {!adding && (
+        {!adding && !readOnly && (
           <button onClick={() => setAdding(true)}
             className={cn('flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm font-semibold transition-colors', actionColor)}>
             <Plus size={14} /> {isIncome ? 'Add Income' : 'Add Expense'}
@@ -472,9 +473,15 @@ const ManageCategories: React.FC<{
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 
+// Remount per viewed year so month navigators restart inside that year.
 export const FinanceOverview: React.FC = () => {
+  const { viewYear } = useFinance()
+  return <FinanceOverviewYear key={viewYear} />
+}
+
+const FinanceOverviewYear: React.FC = () => {
   const {
-    transactions, recurring, startingBalance, startingBalanceDate,
+    data, transactions, allTransactions, recurring, startingBalance, startingBalanceDate, viewYear, isPastYear,
     budgets, incomeCategories, expenseCategories,
     addTransaction, addTransactions, deleteTransaction, editTransaction,
     addRecurring, addRecurringAndTransaction, deleteRecurring, addCategory, removeCategory, setupBalance,
@@ -487,28 +494,36 @@ export const FinanceOverview: React.FC = () => {
   const [editingBalance, setEditingBalance]     = useState(false)
   const [balanceInput, setBalanceInput]         = useState('')
 
-  const today      = format(new Date(), 'yyyy-MM')
+  // A past year is shown as of its December; the current year as of today.
+  const anchor     = useMemo(() => isPastYear ? new Date(viewYear, 11, 1) : new Date(), [isPastYear, viewYear])
+  const today      = format(anchor, 'yyyy-MM')
   const todayFull  = format(new Date(), 'yyyy-MM-dd')
-  const monthLabel = format(new Date(), 'MMMM yyyy')
+  const monthLabel = format(anchor, 'MMMM yyyy')
 
-  const isSetup    = startingBalance > 0 || transactions.length > 0
+  // Anyone with records from an earlier year is already set up; a new year just starts at $0.
+  const isSetup    = isPastYear || startingBalance > 0 || allTransactions.length > 0 || !!data.startingBalanceDate || data.startingBalance > 0 || data.buckets.length > 0
+  const yearTotals = useMemo(() => ({
+    income:  transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0),
+    expense: transactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0),
+  }), [transactions])
   const balance    = useMemo(() => {
     const inc = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
     const exp = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
     return startingBalance + inc - exp
   }, [transactions, startingBalance])
 
-  const monthly    = useMemo(() => monthlyTotals(transactions, today), [transactions, today])
-  const chartData  = useMemo(() => last6MonthsData(transactions), [transactions])
+  const monthly    = useMemo(() => isPastYear ? yearTotals : monthlyTotals(transactions, today), [isPastYear, yearTotals, transactions, today])
+  const chartData  = useMemo(() => last6MonthsData(transactions, anchor), [transactions, anchor])
   const recent     = useMemo(() => [...transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5), [transactions])
 
   // Month navigator for the spending breakdown panel
-  const [viewMonthDate, setViewMonthDate] = useState(() => new Date())
+  const [viewMonthDate, setViewMonthDate] = useState(() => anchor)
   const viewMonth      = `${viewMonthDate.getFullYear()}-${String(viewMonthDate.getMonth() + 1).padStart(2, '0')}`
   const viewMonthLabel = format(viewMonthDate, 'MMMM yyyy')
   const isCurrentMonth = viewMonth === today
-  const prevViewMonth  = () => setViewMonthDate(d => new Date(d.getFullYear(), d.getMonth() - 1, 1))
-  const nextViewMonth  = () => setViewMonthDate(d => new Date(d.getFullYear(), d.getMonth() + 1, 1))
+  // Months stay inside the viewed year; other years are reached from Settings.
+  const prevViewMonth  = () => setViewMonthDate(d => d.getMonth() === 0 ? d : new Date(d.getFullYear(), d.getMonth() - 1, 1))
+  const nextViewMonth  = () => setViewMonthDate(d => d.getMonth() === 11 ? d : new Date(d.getFullYear(), d.getMonth() + 1, 1))
 
   const [spendingView, setSpendingView] = useState<'expense' | 'income'>('expense')
   const categories       = useMemo(() => spendingByCategory(transactions, viewMonth), [transactions, viewMonth])
@@ -516,19 +531,17 @@ export const FinanceOverview: React.FC = () => {
   const viewMonthTotals  = useMemo(() => monthlyTotals(transactions, viewMonth), [transactions, viewMonth])
 
   // Subscriptions from last month not yet in current month
-  const lastMonth = useMemo(() => {
-    const d = new Date()
-    return `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}` // getMonth() is 0-indexed → last month
-  }, [])
+  const lastMonth = useMemo(() => format(subMonths(new Date(), 1), 'yyyy-MM'), [])
+  // Read from every year: in January last month's subscriptions sit in December of last year.
   const lastMonthSubs = useMemo(() =>
-    transactions.filter(t => t.category === 'Subscriptions' && monthKey(t.date) === lastMonth),
-    [transactions, lastMonth]
+    allTransactions.filter(t => t.category === 'Subscriptions' && monthKey(t.date) === lastMonth),
+    [allTransactions, lastMonth]
   )
   const thisMonthSubs = useMemo(() =>
     transactions.filter(t => t.category === 'Subscriptions' && monthKey(t.date) === today),
     [transactions, today]
   )
-  const hasMissingSubs = lastMonthSubs.length > 0 && thisMonthSubs.length < lastMonthSubs.length
+  const hasMissingSubs = !isPastYear && lastMonthSubs.length > 0 && thisMonthSubs.length < lastMonthSubs.length
 
   const copySubsToThisMonth = () => {
     const firstOfMonth = todayFull.slice(0, 7) + '-01'
@@ -561,6 +574,7 @@ export const FinanceOverview: React.FC = () => {
           onDelete={deleteTransaction}
           onEdit={editTransaction}
           onAdd={tx => { addTransaction(tx) }}
+          readOnly={isPastYear}
         />
       )}
       {managingCategories && (
@@ -588,8 +602,8 @@ export const FinanceOverview: React.FC = () => {
           : 'bg-gradient-to-br from-rose-900 to-rose-800'
       )}>
         <div className="mb-4">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">This Month · from $0</p>
-          <p className="text-[11px] text-slate-500 mb-1">{monthLabel}</p>
+          <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">{isPastYear ? `${viewYear} · whole year` : 'This Month · from $0'}</p>
+          <p className="text-[11px] text-slate-500 mb-1">{isPastYear ? 'History' : monthLabel}</p>
           <p className={cn('text-4xl font-black tracking-tight',
             monthly.income - monthly.expense >= 0 ? 'text-emerald-400' : 'text-rose-300'
           )}>
@@ -602,11 +616,8 @@ export const FinanceOverview: React.FC = () => {
           {/* Overall balance row */}
           <div className="mt-3 pt-3 border-t border-white/10 flex items-center gap-3 flex-wrap">
             <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Overall</span>
-            {startingBalanceDate
-              ? <span className="text-sm font-bold text-white tabular-nums">{fmtDecimal(balance)}</span>
-              : null
-            }
-            {editingBalance ? (
+            <span className="text-sm font-bold text-white tabular-nums">{fmtDecimal(balance)}</span>
+            {isPastYear ? null : editingBalance ? (
               <div className="flex items-center gap-1.5">
                 <div className="relative">
                   <span className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-semibold">$</span>
@@ -644,7 +655,8 @@ export const FinanceOverview: React.FC = () => {
           </div>
         </div>
 
-        {/* Quick-add buttons */}
+        {/* Quick-add buttons (hidden for past years: new entries are dated today) */}
+        {!isPastYear && <>
         <div className="flex gap-3">
           <button
             onClick={() => setQuickAdd(quickAdd === 'income' ? null : 'income')}
@@ -673,6 +685,7 @@ export const FinanceOverview: React.FC = () => {
           className="text-[11px] text-slate-500 hover:text-slate-300 transition-colors mt-1 self-start">
           ⚙ Manage categories
         </button>
+        </>}
       </div>
 
       {/* Quick-add form */}
@@ -691,7 +704,7 @@ export const FinanceOverview: React.FC = () => {
       </AnimatePresence>
 
       {/* ── Recurring transactions ── */}
-      {recurring.length > 0 && (
+      {recurring.length > 0 && !isPastYear && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5">
           <div className="flex items-center gap-2 mb-3">
             <RotateCw size={14} className="text-violet-500" />

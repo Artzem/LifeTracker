@@ -6,6 +6,7 @@ import { Header } from '@/components/layout/Header'
 import { Card, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { useAuth } from '@/context/AuthContext'
+import { useFinance } from '@/hooks/useFinance'
 import { useTheme, type Theme } from '@/context/ThemeContext'
 import { useNavigate } from 'react-router-dom'
 import { cn } from '@/utils/helpers'
@@ -14,7 +15,9 @@ export const Settings: React.FC = () => {
   const { user, signOut } = useAuth()
   const { theme, setTheme } = useTheme()
   const navigate = useNavigate()
+  const { pastYears, setViewYear } = useFinance()
   const [signingOut, setSigningOut] = useState(false)
+  const openYear = (year: number) => { setViewYear(year); navigate('/finance') }
 
   const displayName = user?.user_metadata?.full_name ?? ''
   const email = user?.email ?? ''
@@ -131,6 +134,21 @@ export const Settings: React.FC = () => {
               <LogOut className="h-4 w-4" />
               Sign Out
             </Button>
+          </Card>
+        </motion.div>
+
+        {/* Finance history: earlier years are kept, just hidden from the main screens */}
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }}>
+          <Card>
+            <CardHeader title="Past years" description="Finances and trips from earlier years" />
+            {pastYears.length === 0
+              ? <p className="text-sm text-slate-400">No earlier years yet.</p>
+              : <div className="flex flex-wrap gap-2">{pastYears.map(year => (
+                  <button key={year} onClick={() => openYear(year)}
+                    className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:border-violet-400 hover:text-violet-500 transition-colors">
+                    View {year}
+                  </button>
+                ))}</div>}
           </Card>
         </motion.div>
       </div>

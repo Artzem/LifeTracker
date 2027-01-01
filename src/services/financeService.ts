@@ -65,6 +65,9 @@ export interface FinanceData {
   expenseCategories: FinanceCategory[]
   startingBalance: number
   startingBalanceDate: string | null
+  // Bank balance for years after the original one, keyed by year ('2027').
+  // The legacy pair above keeps seeding the year it was first set in.
+  yearBalances?: Record<string, number>
   monthlyIncome: number
   budgets: Record<string, number>  // category → monthly limit
 }
@@ -153,6 +156,7 @@ export function loadFinanceData(userId: string): FinanceData {
       startingBalanceDate: p.startingBalanceDate ?? null,
       monthlyIncome:       p.monthlyIncome       ?? 0,
       budgets:             p.budgets             ?? {},
+      yearBalances:        p.yearBalances        ?? {},
     }
   } catch {
     return { ...EMPTY }
@@ -377,7 +381,8 @@ export function bucketCategoryOf(item: BucketItem): BucketCategory {
 }
 
 export function addBucket(data: FinanceData, bucket: Omit<BudgetBucket, 'id' | 'items' | 'createdAt'>): FinanceData {
-  const newBucket: BudgetBucket = { ...bucket, id: uid(), items: [], createdAt: new Date().toISOString().slice(0, 10) }
+  // Local date: it decides which year the trip is listed under.
+  const newBucket: BudgetBucket = { ...bucket, id: uid(), items: [], createdAt: formatDate(new Date(), 'yyyy-MM-dd') }
   return { ...data, buckets: [...(data.buckets ?? []), newBucket] }
 }
 
@@ -449,6 +454,10 @@ export function removeFinanceCategory(data: FinanceData, type: TransactionType, 
 // ── Setup ─────────────────────────────────────────────────────────────────────
 
 export function setStartingBalance(data: FinanceData, amount: number, date: string): FinanceData {
+  // Setting a new year's balance must not overwrite an earlier year's.
+  if (data.startingBalanceDate && data.startingBalanceDate.slice(0, 4) !== date.slice(0, 4)) {
+    return { ...data, yearBalances: { ...(data.yearBalances ?? {}), [date.slice(0, 4)]: amount } }
+  }
   return { ...data, startingBalance: amount, startingBalanceDate: date }
 }
 
@@ -495,9 +504,8 @@ export function incomeByCategory(transactions: Transaction[], month: string) {
   return Object.entries(map).sort((a, b) => b[1] - a[1]).map(([category, amount]) => ({ category, amount }))
 }
 
-export function last6MonthsData(transactions: Transaction[]) {
+export function last6MonthsData(transactions: Transaction[], now: Date = new Date()) {
   const months: string[] = []
-  const now = new Date()
   for (let i = 5; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
     months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)

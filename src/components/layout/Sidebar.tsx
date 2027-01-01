@@ -46,7 +46,7 @@ const AppSwitcher: React.FC<{
   }, [])
 
   const apps = [
-    { key: 'finance', label: 'Finance',     emoji: '💰', path: '/finance/goals' },
+    { key: 'finance', label: 'Finance',     emoji: '💰', path: '/finance' },
     { key: 'life',    label: 'LifeTracker', emoji: '⚡', path: '/weekly' },
   ]
   const current = isFinance ? apps[0] : apps[1]

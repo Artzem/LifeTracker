@@ -138,6 +138,7 @@ export function mergeFinance(base: FinanceData | null, mine: FinanceData, theirs
     startingBalanceDate: pick(base?.startingBalanceDate, mine.startingBalanceDate, theirs.startingBalanceDate),
     monthlyIncome: pick(base?.monthlyIncome, mine.monthlyIncome, theirs.monthlyIncome),
     budgets: mergeRecord(base?.budgets, mine.budgets ?? {}, theirs.budgets ?? {}),
+    yearBalances: mergeRecord(base?.yearBalances, mine.yearBalances ?? {}, theirs.yearBalances ?? {}),
   }
 }
 
